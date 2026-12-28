@@ -25,6 +25,12 @@ export class Physics {
 
   register(solids: Solid[], trees: Scatter, rocks: Scatter) { this.solidList.push(...solids); this.trees = trees; this.rocks = rocks; }
 
+  /** Drops the collider of a removed structure. */
+  remove(list: Solid[]) { for (const s of list) { const c = this.solids.get(s); if (c) this.world.removeCollider(c, false); this.solids.delete(s); } this.solidList = this.solidList.filter((s) => !list.includes(s)); }
+  addSolids(list: Solid[]) { this.solidList.push(...list); this.refresh(); }
+  /** Re-reads colliders on the next step. */
+  refresh() { this.last.set(1e9, 0, 0); }
+
   /** Streams colliders; returns false while the terrain block below the player is still loading. */
   stream(p: Vector3): boolean {
     const bx = Math.floor(p.x / BLOCK), bz = Math.floor(p.z / BLOCK), here = this.blocks.has(`${bx},${bz}`);
@@ -38,7 +44,7 @@ export class Physics {
       else if (c && d > 260) { this.world.removeCollider(c, false); this.solids.delete(s); }
     }
     const keep = new Set<Item>();
-    this.trees?.forNear(p.x, p.z, 26, (it) => { keep.add(it); if (!this.items.has(it)) this.items.set(it, this.world.createCollider(RAPIER.ColliderDesc.cylinder(3 * it.s, (0.24 + 0.05 * it.s) * it.s).setTranslation(it.x, it.y + 2.6 * it.s, it.z))); });
+    this.trees?.forNear(p.x, p.z, 26, (it) => { if (it.hidden) return; keep.add(it); if (!this.items.has(it)) this.items.set(it, this.world.createCollider(RAPIER.ColliderDesc.cylinder(3 * it.s, (0.24 + 0.05 * it.s) * it.s).setTranslation(it.x, it.y + 2.6 * it.s, it.z))); });
     this.rocks?.forNear(p.x, p.z, 70, (it, d) => {
       const big = it.type >= 4; if (!big && (d > 30 || it.s < 0.45)) return;
       keep.add(it); if (this.items.has(it)) return;
@@ -66,7 +72,7 @@ export class Physics {
     return out;
   }
 
-  private trimesh(g: BufferGeometry, m: Matrix4) { return RAPIER.ColliderDesc.trimesh(this.vertices(g, m), Uint32Array.from(g.index!.array)); }
+  private trimesh(g: BufferGeometry, m: Matrix4) { return RAPIER.ColliderDesc.trimesh(this.vertices(g, m), g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i)); }
 
   /** Distance to the first hit, or `max`. */
   raycast(o: Vector3, d: Vector3, max: number, exclude?: RAPIER.Collider): number {

@@ -1,5 +1,8 @@
 import './styles.css';
 import { Game } from './game/Game';
+import { setupStage } from './ui/stage';
+
+setupStage();
 
 const fail = (message: string) => { document.body.dataset.mode = 'error'; document.getElementById('error')!.textContent = message; };
 const canvas = document.getElementById('view') as HTMLCanvasElement;

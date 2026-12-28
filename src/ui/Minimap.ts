@@ -1,11 +1,11 @@
 import type { WorldData } from '../world/WorldData';
 import { clamp } from '../core/math';
 
-const MAP = 768;
+export const MAP = 768;
 
 /** Circular, player-centred map rendered once from the terrain data. North (−Z) is up. */
 export class Minimap {
-  private map = document.createElement('canvas');
+  readonly map = document.createElement('canvas');
   private g: CanvasRenderingContext2D;
   private pins: [number, number][];
 
@@ -22,6 +22,7 @@ export class Minimap {
       let r = 58 + t * 120, gg = 84 + t * 92, b = 74 + t * 104;
       r *= 1 - 0.42 * f; gg *= 1 - 0.24 * f; b *= 1 - 0.40 * f; r += (188 - r) * p * 0.7; gg += (170 - gg) * p * 0.7; b += (130 - b) * p * 0.7; r *= sh; gg *= sh; b *= sh;
       if (d.waterLevel(wx, wz) > h) { r = 74; gg = 158; b = 178; }
+      if (h < d.meta.lava[3] && Math.hypot(wx - d.meta.lava[0], wz - d.meta.lava[1]) < d.meta.lava[2]) { r = 226; gg = 84; b = 28; } else { const e = d.hell(wx, wz) * 0.7; r += (84 - r) * e; gg += (38 - gg) * e; b += (34 - b) * e; }
       const cloud = clamp((20 - h) / 60); r += (196 - r) * cloud; gg += (212 - gg) * cloud; b += (222 - b) * cloud;
       img.data[o] = r; img.data[o + 1] = gg; img.data[o + 2] = b; img.data[o + 3] = 255;
     }

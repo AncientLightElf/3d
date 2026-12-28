@@ -5,6 +5,7 @@ import type { Player } from '../player/Player';
 import type { Cultivation } from '../progress/Cultivation';
 import { pointAlong, type Effects, type Fx, type Kind, type Trail } from '../fx/Effects';
 import type { Buildings } from '../world/Buildings';
+import type { Lands } from '../world/Lands';
 import type { WorldData } from '../world/WorldData';
 import type { Foe } from './Foe';
 
@@ -23,10 +24,21 @@ export class Arena {
   private shots: Shot[] = [];
   private queue: { t: number; fn: () => void }[] = [];
 
-  constructor(readonly player: Player, readonly fx: Effects, readonly audio: Audio, readonly soul: Cultivation, private data: WorldData, private physics: Physics, private buildings: Buildings, private ev: ArenaEvents) {}
+  constructor(readonly player: Player, readonly fx: Effects, readonly audio: Audio, readonly soul: Cultivation, private data: WorldData, private physics: Physics, private buildings: Buildings, private lands: Lands, private ev: ArenaEvents) {}
 
-  ground(x: number, z: number) { return this.data.height(x, z); }
-  walkable(x: number, z: number) { if (this.data.normal(x, z, 2)[1] < 0.66 || this.data.height(x, z) < this.data.waterLevel(x, z) + 0.2) return false; for (const f of this.buildings.footprints) if (Math.hypot(f.x - x, f.z - z) < f.r + 0.6) return false; return true; }
+  /** Surface under the player's level: terrain, or a deck of the world tree. */
+  ground(x: number, z: number) { return this.lands.floor(x, z, this.player.position.y); }
+  bed(x: number, z: number) { return this.data.height(x, z); }
+  depth(x: number, z: number) { return this.data.waterLevel(x, z) - this.data.height(x, z); }
+  /** Height a creature rests at: swimmers stay just under the surface, climbers on their deck. */
+  level(f: Foe, x = f.position.x, z = f.position.z) {
+    const t = f.type, bed = this.data.height(x, z); if (!t.swim) return this.lands.floor(x, z, f.position.y); const top = this.data.waterLevel(x, z), sub = t.swim === 'fish' ? t.height * 0.72 : t.height * 0.5;
+    return Math.max(bed + (t.swim === 'fish' ? 0.15 : 0), Math.min(top - sub, t.swim === 'fish' && f.state === 'hunt' ? this.player.position.y + 0.3 : 1e9));
+  }
+  walkable(x: number, z: number, f?: Foe) {
+    const h = this.data.height(x, z), swim = f?.type.swim; if (swim === 'fish') return this.data.waterLevel(x, z) - h > f!.type.height * 0.9;
+    const y = f ? f.position.y : this.player.position.y; if (y > h + 2.4) return Math.abs(this.lands.floor(x, z, y) - y) < 1.2;
+    if (this.data.normal(x, z, 2)[1] < 0.66 || (!swim && h < this.data.waterLevel(x, z) + 0.2) || this.lands.molten(x, z, h)) return false; for (const f of this.buildings.footprints) if (Math.hypot(f.x - x, f.z - z) < f.r + 0.6) return false; return true; }
   after(t: number, fn: () => void) { this.queue.push({ t, fn }); }
   taunt(f: Foe) { this.ev.taunt(f); }
   enraged(f: Foe) { this.ev.enraged(f); }
@@ -43,7 +55,7 @@ export class Arena {
   aimPoint(eye: Vector3, dir: Vector3, reach: number, out: Vector3): Vector3 { const p = this.player.position; for (let t = 2; t < reach + 14; t += 0.7) { out.copy(eye).addScaledVector(dir, t); if (out.y < this.ground(out.x, out.z)) break; if (Math.hypot(out.x - p.x, out.z - p.z) > reach) break; } return out; }
 
   strike(f: Foe, damage: number, from: Vector3, slow = 0) {
-    if (!f.alive) return; const crit = Math.random() < 0.16, n = Math.max(1, Math.round(damage * this.soul.power * (0.9 + Math.random() * 0.2) * (crit ? 1.8 : 1))); f.chest(c); this.calm = 0;
+    if (!f.alive) return; const crit = Math.random() < this.soul.crit, n = Math.max(1, Math.round(damage * this.soul.power * (0.9 + Math.random() * 0.2) * (crit ? 1.8 : 1))); f.chest(c); this.calm = 0;
     this.ev.number(c, String(n), crit ? 'crit' : 'hit'); if (slow) f.slow = Math.max(f.slow, slow); if (f.hurt(n, from, this)) { this.fx.burst(c, 60, { color: 0xff3355, speed: 7, life: 1.4, size: 0.16, radius: 0.6 }); this.fx.spawn('ring', { at: f.position.clone().setY(f.position.y + 0.15), scale: 4 * f.type.scale, life: 0.7, color: 0xff2244 }); this.ev.killed(f); }
   }
 
@@ -59,7 +71,7 @@ export class Arena {
 
   hurtPlayer(n: number, at: Vector3): boolean {
     const p = this.player; if (!this.alive || p.invulnerable > 0) return false; this.calm = 0;
-    const d = Math.round(n * (0.9 + Math.random() * 0.2)); a.copy(p.position).setY(p.position.y + 1.5); this.ev.number(a, `-${d}`, 'hurt'); this.fx.burst(a, 16, { color: 0xff5060, speed: 4, life: 0.5, size: 0.09 }); this.audio.play('hurt', p.position); this.fx.shake = Math.min(1.3, this.fx.shake + 0.45); p.invulnerable = 0.35;
+    const d = Math.max(1, Math.round(n * (0.9 + Math.random() * 0.2) * (1 - this.soul.guard))); a.copy(p.position).setY(p.position.y + 1.5); this.ev.number(a, `-${d}`, 'hurt'); this.fx.burst(a, 16, { color: 0xff5060, speed: 4, life: 0.5, size: 0.09 }); this.audio.play('hurt', p.position); this.fx.shake = Math.min(1.3, this.fx.shake + 0.45); p.invulnerable = 0.35;
     if (this.soul.hurt(d)) { this.alive = false; this.ev.fallen(); } else if (!p.busy && !p.flying && p.state === 'ground') { p.sitting = false; p.act('hit', 0.3, 1.4, 0.3); } void at; return true;
   }
 
@@ -86,7 +98,7 @@ export class Arena {
       const step = s.vel.length() * dt; c.copy(s.pos); s.pos.addScaledVector(s.vel, dt);
       if (o.hostile) { a.copy(this.player.position); a.y += 0.95; if (seg(c, s.pos, a) < (o.radius ?? 0.4) + 0.45 && this.alive && this.player.invulnerable <= 0) { if (!o.splash) this.hurtPlayer(o.damage, s.pos); this.impact(s, true); } }
       else for (const f of this.foes) { if (!f.alive || s.hit.has(f)) continue; f.chest(a); const lift = Math.max(0, f.type.height * 0.42 - f.type.radius); a.y += Math.min(lift, Math.max(-lift, s.pos.y - a.y)); if (seg(c, s.pos, a) < (o.radius ?? 0.25) + f.type.radius) { s.hit.add(f); s.pos.lerp(a, 0.3); if (!o.splash) this.strike(f, o.damage, c, o.slow); this.impact(s, false); if (s.dead) break; } }
-      if (!s.dead && s.age > 0.04) { const g = this.ground(s.pos.x, s.pos.z); if (s.pos.y < g) { s.pos.y = g + 0.05; this.impact(s, true); } else if (this.physics.raycast(c, b.copy(s.vel).normalize(), step + 0.05, this.player.collider) < step) this.impact(s, true); }
+      if (!s.dead && s.age > 0.04) { const g = this.data.height(s.pos.x, s.pos.z); if (s.pos.y < g) { s.pos.y = g + 0.05; this.impact(s, true); } else if (this.physics.raycast(c, b.copy(s.vel).normalize(), step + 0.05, this.player.collider) < step) this.impact(s, true); }
       if (s.age > (o.life ?? 3)) s.dead = true;
       s.fx.mesh.position.copy(s.pos); pointAlong(s.fx.mesh, s.vel); if (o.spin) { q.setFromAxisAngle(b.set(0, 0, 1), s.age * o.spin); s.fx.mesh.quaternion.multiply(q); } s.trail?.push(s.pos);
     }

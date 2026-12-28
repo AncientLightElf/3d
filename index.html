@@ -2,13 +2,19 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#10202a">
   <meta name="description" content="Jade Heaven: jelajahi Jade Spirit Valley, dunia kultivasi 3D di browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%2363c7b2' stroke-width='6'/%3E%3C/svg%3E">
   <title>Jade Heaven</title>
 </head>
 <body data-mode="loading">
+<div id="stage">
   <canvas id="view" aria-label="Dunia 3D Jade Spirit Valley"></canvas>
 
   <div class="hud">
@@ -24,17 +30,26 @@
     <div id="prompt"><kbd id="prompt-key">E</kbd><span id="prompt-text"></span></div>
     <div id="vitals"><p id="realm"></p><div class="gauge hp"><i id="hp"></i><span id="hp-text"></span></div><div class="gauge qi"><i id="qi"></i><span id="qi-text"></span></div><div class="gauge xp"><i id="xp"></i></div><p class="purse"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="#63e0c4" d="M8 0l4 5-4 11L4 5z"/></svg><span id="stones"></span><span id="sect"></span></p></div>
     <div id="skills"></div>
-    <div class="touch"><button type="button" data-touch="attack" aria-label="Serang"></button><button type="button" data-touch="dodge" aria-label="Menghindar"></button><button type="button" data-touch="jump" aria-label="Lompat atau naik"></button><button type="button" data-touch="use" aria-label="Interaksi"></button></div>
+    <div id="loot"></div>
+    <div id="stick"><i></i></div>
+    <div class="quick"><button type="button" data-key="Pause" data-icon="pause" aria-label="Menu"></button><button type="button" data-key="KeyI" data-icon="bag" aria-label="Tas"></button><button type="button" data-key="KeyM" data-icon="map" aria-label="Peta"></button><button type="button" data-key="KeyN" data-icon="house" aria-label="Bangun"></button></div>
+    <div class="planning"><button type="button" data-key="KeyR" data-icon="moon" aria-label="Putar"></button><button type="button" data-key="KeyX" data-icon="dodge" aria-label="Batal"></button></div>
+    <div class="touch"><button type="button" data-touch="attack" aria-label="Serang"></button><button type="button" data-touch="dodge" aria-label="Menghindar"></button><button type="button" data-touch="jump" aria-label="Lompat atau naik"></button><button type="button" data-touch="use" aria-label="Interaksi, tahan untuk bekerja"></button><button type="button" data-touch="walk" aria-label="Turun"></button></div>
     <div id="wound"></div>
-    <div class="keys"><span><kbd>WASD</kbd></span>jalan<span><kbd>Klik</kbd></span>serang<span><kbd>Klik kanan</kbd></span>menghindar<span><kbd>V</kbd></span>terbang di pedang<span><kbd>E</kbd></span>bicara, menambang<span><kbd>H</kbd></span>sembunyikan HUD</div>
+    <div class="keys"><span><kbd>WASD</kbd></span>jalan<span><kbd>Klik</kbd></span>serang<span><kbd>Klik kanan</kbd></span>menghindar<span><kbd>V</kbd></span>terbang di pedang<span><kbd>E</kbd></span>bicara, menebang, memancing<span><kbd>I</kbd></span>tas dan bangun<span><kbd>M</kbd></span>peta<span><kbd>H</kbd></span>sembunyikan HUD</div>
   </div>
   <p id="toast" role="status"></p>
+
+  <section id="panel" aria-label="Tas dan peta"></section>
+  <div id="talk" role="dialog" aria-label="Percakapan"></div>
+  <div id="veil"></div>
 
   <main class="title">
     <h1>Jade Heaven</h1>
     <p class="region">Jade Spirit Valley</p>
     <div class="loading"><div class="track"><div id="bar"></div></div><p id="status">Memuat lembah</p></div>
-    <div class="enter"><div class="choices" data-characters role="group" aria-label="Karakter"></div><button id="start" class="primary" type="button">Masuki lembah</button></div>
+    <div class="enter"><div class="choices" data-characters role="group" aria-label="Karakter"></div><button id="start" class="primary" type="button">Masuki lembah</button>
+    <p id="home-hint" hidden>Untuk layar penuh di iPhone, pilih Bagikan lalu Tambahkan ke Layar Utama.</p></div>
     <p id="error" role="alert"></p>
   </main>
 
@@ -49,9 +64,10 @@
     <label>Efek suara <input id="sfx" type="range" min="0" max="1" step="0.05"></label>
     <label>Suara karakter <input id="voice" type="range" min="0" max="1" step="0.05"></label>
     <div class="langs" role="group" aria-label="Bahasa suara karakter"><button type="button" data-language="id">Indonesia</button><button type="button" data-language="ja">Jepang</button><button type="button" data-language="off">Tanpa suara</button></div>
-    <button id="resume" class="primary" type="button">Lanjutkan</button>
-    <dl class="controls"><dt><kbd>WASD</kbd></dt><dd>jalan</dd><dt><kbd>Shift</kbd></dt><dd>lari cepat, terbang cepat</dd><dt><kbd>Space</kbd></dt><dd>lompat, naik saat terbang</dd><dt><kbd>Ctrl</kbd></dt><dd>jalan pelan, turun saat terbang</dd><dt><kbd>Klik</kbd></dt><dd>serang</dd><dt><kbd>Klik kanan</kbd></dt><dd>menghindar</dd><dt><kbd>Q</kbd> <kbd>R</kbd> <kbd>F</kbd></dt><dd>jurus, F pamungkas</dd><dt><kbd>V</kbd></dt><dd>terbang di pedang</dd><dt><kbd>E</kbd></dt><dd>bicara, tahan untuk menambang</dd><dt><kbd>C</kbd></dt><dd>meditasi</dd><dt><kbd>B</kbd></dt><dd>terobosan ranah</dd><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>ganti karakter</dd><dt><kbd>H</kbd></dt><dd>sembunyikan HUD</dd></dl>
+    <div class="row"><button id="resume" class="primary" type="button">Lanjutkan</button><button id="full" class="ghost" type="button">Layar penuh</button></div>
+    <dl class="controls"><dt><kbd>WASD</kbd></dt><dd>jalan</dd><dt><kbd>Shift</kbd></dt><dd>lari cepat, terbang cepat</dd><dt><kbd>Space</kbd></dt><dd>lompat, naik saat terbang</dd><dt><kbd>Ctrl</kbd></dt><dd>jalan pelan, turun saat terbang</dd><dt><kbd>Klik</kbd></dt><dd>serang</dd><dt><kbd>Klik kanan</kbd></dt><dd>menghindar</dd><dt><kbd>Q</kbd> <kbd>R</kbd> <kbd>F</kbd></dt><dd>jurus, F pamungkas</dd><dt><kbd>V</kbd></dt><dd>terbang di pedang</dd><dt><kbd>E</kbd></dt><dd>bicara, tanam, pancing, tahan untuk menebang dan menambang</dd><dt><kbd>I</kbd> <kbd>K</kbd> <kbd>N</kbd></dt><dd>tas, rakit, bangun</dd><dt><kbd>M</kbd> <kbd>J</kbd></dt><dd>peta, daftar makhluk dan drop</dd><dt><kbd>L</kbd> <kbd>O</kbd></dt><dd>sekte, keluarga</dd><dt><kbd>T</kbd> <kbd>X</kbd></dt><dd>jinakkan, bongkar bangunan</dd><dt><kbd>C</kbd></dt><dd>meditasi</dd><dt><kbd>B</kbd></dt><dd>terobosan ranah</dd><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>ganti karakter</dd><dt><kbd>H</kbd></dt><dd>sembunyikan HUD</dd></dl>
   </section>
+</div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

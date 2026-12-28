@@ -33,6 +33,15 @@ export function pickShape(): BufferGeometry {
   return join([paint(new CylinderGeometry(0.016, 0.02, 0.82, 8).translate(0, 0.28, 0), 0, 1), paint(new TorusGeometry(0.42, 0.024, 6, 18, 1.25).rotateZ(Math.PI / 2 - 0.625).translate(0, 0.27, 0), 1, 0)]);
 }
 
+/** Woodcutter's axe: handle along +Y, blade at the top. */
+export function axeShape(): BufferGeometry {
+  const wedge = new CylinderGeometry(0.19, 0.19, 0.045, 14, 1, false, -0.75, 1.5).rotateX(Math.PI / 2).rotateZ(-Math.PI / 2).translate(-0.02, 0.58, 0);
+  return join([paint(new CylinderGeometry(0.017, 0.021, 0.92, 8).translate(0, 0.28, 0), 0, 1), paint(wedge, 1, 0), paint(new BoxGeometry(0.09, 0.09, 0.06).translate(0, 0.58, 0), 0.4, 0)]);
+}
+
+/** Fishing rod along +Y. */
+export function rodShape(): BufferGeometry { return join([paint(new CylinderGeometry(0.004, 0.018, 2.3, 7).translate(0, 1.05, 0), 0.2, 1), paint(new CylinderGeometry(0.026, 0.026, 0.3, 8).translate(0, 0.02, 0), 0, 2)]); }
+
 /** Six-sided crystal standing on the origin, height 1. */
 export function crystalShape(radius = 0.2, tip = 0.68): BufferGeometry {
   const g = join([new CylinderGeometry(radius, radius * 0.72, tip, 6, 1, true).translate(0, tip / 2, 0), new ConeGeometry(radius, 1 - tip, 6, 1, true).translate(0, (1 + tip) / 2, 0)]); g.computeVertexNormals(); return g;

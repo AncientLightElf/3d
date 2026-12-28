@@ -14,6 +14,21 @@ Semua file yang dibutuhkan sudah ada di repo. Tidak ada yang perlu diunduh untuk
 | `nyxarion.glb` | Bos terakhir | [NYXARION NEMESIS / The Violet Eclipse](https://sketchfab.com/3d-models/nyxarion-nemesis-the-violet-eclipse-e6c60be90b8c48b9b8d45b38aa71f9cf), Atahan3D | CC BY 4.0 |
 | `paladin.glb` | NPC penjaga Sekte Pedang Langit | [THE SAVIOR / Dark Fantasy Paladin](https://sketchfab.com/3d-models/the-savior-dark-fantasy-paladin-f6d775c421654b1eb4a4fdd8e7c85959), Atahan.Danaci | CC BY 4.0 |
 | `shirayume.glb` | NPC Sekte Teratai Giok | [SHIRAYUME / The Ninefold Wraith](https://sketchfab.com/3d-models/shirayume-the-ninefold-wraith-0499422e60064445a83ffd42c43516bc), Atahan3D | CC BY 4.0 |
+| `dino.glb` | Dinosaurus lembah | [fantasy dino animation](https://sketchfab.com/3d-models/fantasy-dino-animation-fb64e77e5db14c7a9d804edce6d36a53), hino (Slava251114) | CC BY 4.0 |
+| `boar.glb` | Babi hutan | [fantasy boar animation](https://sketchfab.com/3d-models/fantasy-boar-animation-a9dd958971ea462fbaab621410c30748), hino (Slava251114) | CC BY 4.0 |
+| `rat.glb` | Tikus gua | [Black Rat ( Free download )](https://sketchfab.com/3d-models/black-rat-free-download-3db3acb4140d4de8bd62a171212bad9c), Nestaeric | CC BY 4.0 |
+| `snake.glb` | Bos Naga Rawa | [Snake](https://sketchfab.com/3d-models/snake-fb3d63df2e404ee38621f30cf3da1f5d), Vasian-Digital3D | CC BY 4.0 |
+| `wolf2.glb` | Serigala puncak | [Midium poly Wolf animal 3D model free](https://sketchfab.com/3d-models/midium-poly-wolf-animal-3d-model-free-fdf0a7577fbf4d91b12f820b81f375ec), iRahulRajput (rt699448) | CC BY 4.0 |
+| `ogre.glb` | Ogre | [Ogre](https://sketchfab.com/3d-models/ogre-73420632e2994912b7f8aac466722ef7), VFVince | CC BY 4.0 |
+| `shark.glb` | Hiu danau | [Jaws - Stylized 3D Model](https://sketchfab.com/3d-models/jaws-stylized-3d-model-19947a1575874037a541944885346182), AnimalMesh 3D | **CC BY-NC 4.0, dilarang untuk komersial** |
+| `alligator, bear, buffalo, hyena, lioness, moose (.glb)` | Hewan savana, rawa, dan hutan | [ULTIMATE ANIMAL PACK /100 ANIMALS / 50% OFF](https://sketchfab.com/3d-models/ultimate-animal-pack-100-animals-50-off-aaa579e037ee47c5b89df5d5f7a7e35a), WildMesh 3D | **CC BY-NC 4.0, dilarang untuk komersial** |
+| `darkelf.glb` | Penjaga Pohon Dunia | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
+| `durnhelm.glb` | Bos Raja Penempa dan prajurit dwarf | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
+| `exorcist.glb` | Yan Hua, Sekte Hehuan | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
+| `morvessa.glb` | Bos Ratu Mawar Duri | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
+| `vaelshira.glb` | Vaelshira, Pelindung Pohon Dunia | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
+| `thragmor.glb` | Bos Kepala Suku Ogre | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
+| `props.glb` | Buddha, singa batu, dupa, arca iblis | `tools/assets/props.py` | Milik project |
 | `tiger.glb`, `wolf.glb`, `deer.glb`, `fox.glb` | Hewan | Dibuat dengan script; animasi dari Quaternius | Animasi CC0 1.0 |
 | `dragon.glb` | Naga | Dibuat dengan script | Milik project |
 | `arch.glb` | Paviliun, aula, pagoda, gerbang, jembatan, lentera | Dibuat dengan script; tekstur Poly Haven / ambientCG | Tekstur CC0 1.0 |
@@ -31,6 +46,11 @@ Animasi karakter: retarget dari model Adventurer karya Quaternius (npm `@netforg
 - Enam model Sketchfab di atas juga dikirim oleh pemilik project. Lisensi CC BY 4.0 terbaca dari metadata GLB dan mewajibkan kredit; kreditnya ada di `public/THIRD_PARTY_LICENSES.txt`, jangan dihapus.
 - Tekstur keenam GLB itu hanya 1024 px, sehingga detailnya di bawah Miko dan Pendekar.
 
+- Hiu dan enam hewan paket WildMesh berlisensi **CC BY-NC 4.0**. Kalau game ini akan dijual, diberi iklan, atau dimonetisasi, ganti dulu ketujuh model itu.
+- `snake.glb` dan `shark.glb` diunggah ke Sketchfab dengan label CC, tetapi nama material dan judulnya memberi kesan berasal dari game atau film. Periksa lagi sebelum dipakai secara komersial.
+- Lima model waralaba yang juga dikirim (Tylosaurus Jurassic Park, Unknown Lizard Dino Crisis 3, Godzilla, Ghidorah, King Kong) sengaja tidak disertakan karena hak karakternya milik pihak lain.
+- Hewan dan humanoid baru diberi rig dan animasi oleh `tools/assets/rig_beast.py` dan `tools/assets/rig_cast.py`.
+
 ## Suara: `public/assets/voice/`
 
 Dialog Bahasa Indonesia (`id/`) dan Jepang (`ja/`), 38 baris per bahasa, dibuat dengan TTS Supertonic 3 (model OpenRAIL-M) lewat `tools/audio/gen_voices.py`. Naskahnya di `tools/audio/voices.json`; skrip itu juga menulis subtitle `src/audio/lines.ts`. Musik dan efek suara disintesis langsung di browser oleh `src/audio/Audio.ts`.
@@ -41,7 +61,7 @@ Dialog Bahasa Indonesia (`id/`) dan Jepang (`ja/`), 38 baris per bahasa, dibuat 
 
 ## Terrain: `public/world/jade-valley/`
 
-Heightmap 4096 × 4096 m, 64 tile, dibuat oleh `tools/world/gen_terrain.py` (noise, erosi hidrolik dan termal, ukiran sungai).
+Heightmap 4096 × 4096 m, 64 tile, dibuat oleh `tools/world/gen_terrain.py` (noise, erosi hidrolik dan termal, ukiran sungai). `tools/world/shape_lands.py` lalu membentuk wilayah sekte, dunia iblis, gua dwarf (`cave.bin` berisi atap gua), dan dataran Pohon Dunia.
 
 ## Mengganti atau menambah karakter
 

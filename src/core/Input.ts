@@ -1,3 +1,5 @@
+import { stage, toStage } from '../ui/stage';
+
 export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sprint' | 'walk' | 'attack' | 'dodge' | 'use';
 
 const KEYS: Record<string, Action> = {
@@ -14,12 +16,13 @@ export class Input {
   private pressed = new Set<Action>();
   private touch = { x: 0, y: 0 };
   private dragging = false;
+  private letGo: () => void = () => undefined;
   private abort = new AbortController();
 
   constructor(private el: HTMLElement, private onKey: (code: string) => void) {
     const o = { signal: this.abort.signal };
     addEventListener('keydown', (e) => {
-      if (e.repeat) return;
+      if (e.repeat) return; if (e.code === 'Tab') e.preventDefault();
       const a = KEYS[e.code];
       if (a && this.enabled) { this.held.add(a); this.pressed.add(a); e.preventDefault(); }
       else this.onKey(e.code);
@@ -37,9 +40,10 @@ export class Input {
       if (this.enabled && (this.locked || this.dragging)) { this.lookX += e.movementX; this.lookY += e.movementY; }
     }, o);
     el.addEventListener('wheel', (e) => { if (this.enabled) this.zoom += Math.sign(e.deltaY); e.preventDefault(); }, { ...o, passive: false });
-    if (matchMedia('(pointer: coarse)').matches) this.bindTouch(o);
+    if (stage.touch) this.bindTouch(o);
   }
 
+  look(dx: number, dy: number) { if (this.enabled) { this.lookX += dx; this.lookY += dy; } }
   press(a: Action) { if (this.enabled) { this.held.add(a); this.pressed.add(a); } }
   lift(a: Action) { this.held.delete(a); }
 
@@ -56,33 +60,32 @@ export class Input {
 
   consume(a: Action): boolean { const p = this.pressed.has(a); this.pressed.delete(a); return p && this.enabled; }
   endFrame() { this.lookX = this.lookY = this.zoom = 0; }
-  release() { this.held.clear(); this.pressed.clear(); if (this.locked) document.exitPointerLock(); }
+  release() { this.letGo(); this.held.clear(); this.pressed.clear(); if (this.locked) document.exitPointerLock(); }
   dispose() { this.abort.abort(); }
 
+  /** Left half steers with a stick that follows the thumb, the rest turns the camera. */
   private bindTouch(o: { signal: AbortSignal }) {
-    const stick = { id: -1, x: 0, y: 0 }, look = { id: -1, x: 0, y: 0 };
+    const stick = { id: -1, x: 0, y: 0 }, look = { id: -1, x: 0, y: 0 }, R = 54, pad = document.getElementById('stick')!, knob = pad.firstElementChild as HTMLElement;
+    const draw = (x: number, y: number) => { knob.style.transform = `translate(${x * R}px, ${y * R}px)`; };
     this.el.addEventListener('touchstart', (e) => {
       for (const t of e.changedTouches) {
-        const s = t.clientX < innerWidth * 0.45 ? stick : look;
-        if (s.id < 0) { s.id = t.identifier; s.x = t.clientX; s.y = t.clientY; }
+        const p = toStage(t.clientX, t.clientY), s = p.x < stage.w * 0.42 ? stick : look; if (s.id >= 0) continue; s.id = t.identifier; s.x = p.x; s.y = p.y;
+        if (s === stick) { pad.style.left = `${p.x}px`; pad.style.top = `${p.y}px`; pad.classList.add('on'); }
       }
       e.preventDefault();
     }, { ...o, passive: false });
     this.el.addEventListener('touchmove', (e) => {
       for (const t of e.changedTouches) {
+        const p = toStage(t.clientX, t.clientY);
         if (t.identifier === stick.id) {
-          this.touch.x = Math.max(-1, Math.min(1, (t.clientX - stick.x) / 55)); this.touch.y = Math.max(-1, Math.min(1, (stick.y - t.clientY) / 55));
-          if (this.touch.y > 0.95) this.held.add('sprint'); else this.held.delete('sprint');
-        } else if (t.identifier === look.id) { this.lookX += (t.clientX - look.x) * 2; this.lookY += (t.clientY - look.y) * 2; look.x = t.clientX; look.y = t.clientY; }
+          let x = (p.x - stick.x) / R, y = (p.y - stick.y) / R; const l = Math.hypot(x, y); if (l > 1.35) this.held.add('sprint'); else if (l < 1.1) this.held.delete('sprint'); if (l > 1) { x /= l; y /= l; }
+          const dead = l < 0.14 ? 0 : 1; this.touch.x = x * dead; this.touch.y = -y * dead; draw(x, y); pad.classList.toggle('sprint', this.held.has('sprint'));
+        } else if (t.identifier === look.id) { this.lookX += (p.x - look.x) * 2; this.lookY += (p.y - look.y) * 2; look.x = p.x; look.y = p.y; }
       }
       e.preventDefault();
     }, { ...o, passive: false });
-    const end = (e: TouchEvent) => {
-      for (const t of e.changedTouches) {
-        if (t.identifier === stick.id) { stick.id = -1; this.touch.x = this.touch.y = 0; this.held.delete('sprint'); }
-        if (t.identifier === look.id) look.id = -1;
-      }
-    };
-    this.el.addEventListener('touchend', end, o); this.el.addEventListener('touchcancel', end, o);
+    const drop = () => { stick.id = -1; this.touch.x = this.touch.y = 0; this.held.delete('sprint'); draw(0, 0); pad.classList.remove('on', 'sprint'); pad.style.left = pad.style.top = ''; };
+    const end = (e: TouchEvent) => { for (const t of e.changedTouches) { if (t.identifier === stick.id) drop(); if (t.identifier === look.id) look.id = -1; } };
+    this.el.addEventListener('touchend', end, o); this.el.addEventListener('touchcancel', end, o); this.letGo = () => { drop(); look.id = -1; };
   }
 }

@@ -5,9 +5,9 @@ import {
 import type { Pipeline } from '../rendering/Pipeline';
 import { shared, WORLD_GLSL } from '../rendering/shared';
 import { TRANSLUCENT_GLSL } from '../world/Water';
-import { arcShape, arrowShape, crystalShape, lotusShape, pickShape, swordShape } from './shapes';
+import { arcShape, arrowShape, axeShape, crystalShape, lotusShape, pickShape, rodShape, swordShape } from './shapes';
 
-export type Kind = 'circle' | 'ring' | 'slash' | 'glow' | 'pillar' | 'orb' | 'blast' | 'bolt' | 'sword' | 'arrow' | 'lotus' | 'crystal' | 'pick';
+export type Kind = 'circle' | 'ring' | 'slash' | 'glow' | 'pillar' | 'orb' | 'blast' | 'bolt' | 'sword' | 'arrow' | 'lotus' | 'crystal' | 'pick' | 'axe' | 'rod';
 export interface Fx { mesh: Mesh; draped?: Vector3; age: number; life: number; /** Freezes the animation phase, for lasting effects. */ hold?: number; u: { uAge: IUniform<number>; uPower: IUniform<number>; uA: IUniform<Vector3>; uB: IUniform<Vector3> }; tick?: (fx: Fx, dt: number) => void; done?: () => void }
 export interface FxOptions { at?: Vector3; scale?: number | [number, number, number]; life?: number; color?: ColorRepresentation; core?: ColorRepresentation; power?: number; tick?: Fx['tick']; from?: Vector3; to?: Vector3 }
 export interface BurstOptions { color?: ColorRepresentation; speed?: number; life?: number; size?: number; gravity?: number; radius?: number; dir?: Vector3; spread?: number; up?: number }
@@ -61,6 +61,8 @@ const SHADERS: Record<Kind, { vert: string; frag: string }> = {
   sword: { vert: VERT(), frag: FRAG('a = (0.30 + pow(rim, 1.5) * 1.5 + vK.r * 0.9) * uPower * smoothstep(1.0, 0.8, uAge) * smoothstep(0.0, 0.06, uAge); c = mix(uColor, uCore, vK.r * 0.5 + pow(rim, 3.0) * 0.5);', '0.05') },
   arrow: { vert: VERT(), frag: FRAG('a = (0.7 + rim + vK.r * 1.5) * uPower * smoothstep(1.0, 0.85, uAge); c = mix(uColor, uCore, vK.r);', '0.05') },
   pick: { vert: VERT(), frag: FRAG('a = (0.35 + pow(rim, 1.5) * 1.2 + vK.r * 0.8) * uPower; c = mix(uColor, uCore, vK.r * 0.6);', '0.03') },
+  axe: { vert: VERT(), frag: FRAG('a = (0.35 + pow(rim, 1.5) * 1.2 + vK.r * 0.8) * uPower; c = mix(uColor, uCore, vK.r * 0.6);', '0.03') },
+  rod: { vert: VERT(), frag: FRAG('a = (0.35 + pow(rim, 1.5) * 1.2 + vK.r * 0.8) * uPower; c = mix(uColor, uCore, vK.r * 0.6);', '0.03') },
   lotus: { vert: VERT('float o = smoothstep(0.0, 0.28, uAge); p.xz *= mix(0.12, 1.0, o); p.y *= mix(1.7, 1.0, o); p *= smoothstep(0.0, 0.12, uAge);'), frag: FRAG(`
     float side = abs(vUv.x - 0.5) * 2.0, vein = pow(abs(sin((vUv.x - 0.5) * 24.0 + vUv.y * 5.0)), 6.0) * 0.25, dis = n2(vL.xz * 0.5 + uSeed); a = (0.16 + pow(side, 5.0) * 1.1 + vein + vUv.y * 0.35 + rim * 0.35) * smoothstep(uAge * 1.6 - 0.95, uAge * 1.6 - 0.75, dis) * uPower; c = mix(uColor, uCore, pow(side, 4.0) * 0.7 + vUv.y * vUv.y * 0.5);`, '0.1') },
   crystal: { vert: VERT('p.y *= smoothstep(0.0, 0.10, uAge);'), frag: FRAG('a = (0.25 + pow(rim, 1.6) * 1.3 + vL.y * 0.35) * smoothstep(1.0, 0.7, uAge) * uPower; c = mix(uColor, uCore, pow(rim, 2.0));', '0.08') },
@@ -84,7 +86,7 @@ export class Effects {
 
   constructor(private pipe: Pipeline, private ground: (x: number, z: number) => number) {
     const flat = new PlaneGeometry(2, 2, DRAPE, DRAPE).rotateX(-Math.PI / 2), ball = new IcosahedronGeometry(1, 5);
-    this.geo = { circle: flat, ring: flat, slash: arcShape(), glow: new PlaneGeometry(2, 2), pillar: new CylinderGeometry(1, 1, 1, 40, 12, true), orb: ball, blast: ball, bolt: new PlaneGeometry(1, 1, 80, 1), sword: swordShape(), arrow: arrowShape(), lotus: lotusShape(), crystal: crystalShape(), pick: pickShape() };
+    this.geo = { circle: flat, ring: flat, slash: arcShape(), glow: new PlaneGeometry(2, 2), pillar: new CylinderGeometry(1, 1, 1, 40, 12, true), orb: ball, blast: ball, bolt: new PlaneGeometry(1, 1, 80, 1), sword: swordShape(), arrow: arrowShape(), lotus: lotusShape(), crystal: crystalShape(), pick: pickShape(), axe: axeShape(), rod: rodShape() };
     for (const g of new Set(Object.values(this.geo))) if (!g.attributes.color) g.setAttribute('color', new BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
     for (const k of Object.keys(SHADERS) as Kind[]) this.master.set(k, this.material(k));
     const g = this.sparks = new InstancedBufferGeometry(), p = new PlaneGeometry(1, 1); g.index = p.index; g.setAttribute('position', p.attributes.position); g.instanceCount = MAX;

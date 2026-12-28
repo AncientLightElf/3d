@@ -29,6 +29,8 @@ export class Sky {
   private pmrem: PMREMGenerator;
   private env: WebGLRenderTarget | null = null;
   private envDir = new Vector3(0, -2, 0);
+  private envHell = 0;
+  private tint = new Color();
 
   constructor(gl: WebGLRenderer, q: Quality) {
     const mk = (defines: Record<string, string>) => new ShaderMaterial({ uniforms: shared, vertexShader: VERT, fragmentShader: WORLD_GLSL + SKY_GLSL + SKY_FRAGMENT, side: BackSide, depthWrite: false, defines });
@@ -50,6 +52,7 @@ export class Sky {
     const e = this.dir.y;
     mix(shared.uSunColor.value, SUN, e); mix(shared.uSkyColor.value, ZENITH, e); mix(shared.uHorizonColor.value, HORIZON, e);
     shared.uNight.value = smoothstep(0.06, -0.12, e);
+    const h = shared.uHell.value; if (h > 0) { shared.uSunColor.value.lerp(this.tint.setRGB(2.1, 0.62, 0.26), h * 0.92); shared.uSkyColor.value.lerp(this.tint.setRGB(0.085, 0.014, 0.012), h); shared.uHorizonColor.value.lerp(this.tint.setRGB(0.62, 0.12, 0.035), h); shared.uNight.value *= 1 - h * 0.8; }
     if (!day) { const m = ((this.time + 12) % 24 - 6) / 12 * Math.PI; this.dir.set(Math.cos(m) * 0.7, Math.max(Math.sin(m), 0.12) * 0.8, 0.45).normalize(); }
     shared.uSunDir.value.copy(this.dir);
     this.sun.position.copy(this.dir); this.sun.color.copy(shared.uSunColor.value); this.sun.intensity = 1.0;
@@ -59,8 +62,8 @@ export class Sky {
   get exposure() { return lerp(1.0, 3.4, shared.uNight.value); }
 
   environment(): Texture | null {
-    if (this.envDir.distanceToSquared(this.dir) > 0.0012) {
-      this.envDir.copy(this.dir);
+    if (this.envDir.distanceToSquared(this.dir) > 0.0012 || Math.abs(this.envHell - shared.uHell.value) > 0.08) {
+      this.envDir.copy(this.dir); this.envHell = shared.uHell.value;
       const next = this.pmrem.fromScene(this.envScene, 0, 0.1, 10);
       this.env?.dispose(); this.env = next;
     }

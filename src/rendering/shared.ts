@@ -30,6 +30,9 @@ export const SUN_MAP = 512;
 const sunMap = new DataTexture(new Uint16Array(SUN_MAP * SUN_MAP), SUN_MAP, SUN_MAP, RedFormat, HalfFloatType);
 sunMap.minFilter = sunMap.magFilter = LinearFilter;
 
+/** Point lights evaluated by every world material; the closest ones are picked each frame. */
+export const LAMPS = 5;
+
 /** Uniforms shared by every world material, the sky, water and post passes. Mutate `.value` only. */
 export const shared = {
   uTime: { value: 0 },
@@ -44,12 +47,25 @@ export const shared = {
   uPlayer: { value: new Vector3() },
   uNight: { value: 0 },
   uMist: { value: 1 },
+  /** 0..1 how far the camera is inside the demon realm and the dwarf cavern. */
+  uHell: { value: 0 },
+  uCave: { value: 0 },
+  /** Lava lake: centre x, z, radius, surface height. */
+  uLava: { value: new Vector4(0, 0, 1, -1e4) },
+  /** Dwarf cavern: centre x, z, floor height, facing; then hall radius, tunnel half width, tunnel end. */
+  uDelve: { value: new Vector4(0, 0, -1e4, 0) },
+  uDelveSize: { value: new Vector3(1, 1, 1) },
+  /** Nearest lamps: position and radius, colour. */
+  uLampPos: { value: Array.from({ length: LAMPS }, () => new Vector4(0, -1e5, 0, 1)) },
+  uLampCol: { value: Array.from({ length: LAMPS }, () => new Vector3()) },
   uViewInv: { value: new Matrix4() },
 } satisfies Record<string, IUniform>;
 
 /** GLSL available to all world shaders. */
 export const WORLD_GLSL = /* glsl */ `
-uniform float uTime, uWorldSize, uNight, uMist;
+#define LAMPS ${LAMPS}
+uniform float uTime, uWorldSize, uNight, uMist, uHell, uCave;
+uniform vec3 uDelveSize; uniform vec4 uLava, uDelve, uLampPos[LAMPS]; uniform vec3 uLampCol[LAMPS];
 uniform vec3 uSunDir, uSunColor, uSkyColor, uHorizonColor, uPlayer;
 uniform vec4 uWind;
 uniform sampler2D uSunMap, uNoise;
@@ -58,6 +74,7 @@ float terrainSun(vec3 p) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 1.0;
   return smoothstep(-5.0, 7.0, p.y - texture2D(uSunMap, uv).r + 4.0);
 }
+float hellAt(vec3 p) { return smoothstep(uLava.z + 26.0, uLava.z - 46.0, distance(p.xz, uLava.xy)); }
 float cloudSun(vec3 p) {
   vec2 q = (p.xz - uSunDir.xz * (p.y / max(uSunDir.y, 0.2))) * 0.00055 + uTime * vec2(0.0016, 0.0009);
   return mix(0.42, 1.0, smoothstep(0.30, 0.56, texture2D(uNoise, q).r * 0.72 + texture2D(uNoise, q * 3.1).g * 0.28));
@@ -80,7 +97,11 @@ export function patchLightChunks() {
     #ifdef JADE
       { vec3 jadeP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz; directLight.color *= terrainSun(jadeP) * cloudSun(jadeP); jadeSun = directLight.color; }
     #endif
-    ${src.slice(call)}`;
+    ${src.slice(call)}
+    #ifdef JADE
+      { vec3 jw = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, jn = (vec4(normal, 0.0) * viewMatrix).xyz;
+        for (int i = 0; i < LAMPS; i++) { vec3 ld = uLampPos[i].xyz - jw; float l2 = dot(ld, ld), k = 1.0 - l2 / (uLampPos[i].w * uLampPos[i].w); if (k > 0.0) reflectedLight.directDiffuse += uLampCol[i] * diffuseColor.rgb * k * k * (0.35 + 0.65 * max(dot(jn, ld) * inversesqrt(l2), 0.0)) / (1.0 + l2 * 0.05); } }
+    #endif`;
 }
 
 type Shader = WebGLProgramParametersWithUniforms;

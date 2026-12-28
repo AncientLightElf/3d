@@ -1,34 +1,46 @@
-import { Group, Matrix4, Mesh, MeshStandardMaterial, Vector3, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { Group, Matrix4, Mesh, MeshStandardMaterial, Vector3, type Material, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import { Audio } from '../audio/Audio';
 import { LINES } from '../audio/lines';
 import { Arena } from '../combat/Arena';
 import { STYLES, type Cast } from '../combat/arsenal';
-import { Foe, type FoeKind } from '../combat/Foe';
-import { FOES } from '../combat/moves';
+import type { Foe } from '../combat/Foe';
 import type { Assets } from '../core/Assets';
 import type { Input } from '../core/Input';
 import { clamp, damp } from '../core/math';
 import { Effects, type Fx, type Trail } from '../fx/Effects';
 import { swordShape } from '../fx/shapes';
-import { Elder } from '../npc/Cast';
-import { Puppet } from '../npc/Puppet';
+import type { Elder } from '../npc/Cast';
+import type { Puppet } from '../npc/Puppet';
 import type { Physics } from '../physics/Physics';
-import { CharacterModel, type CharacterId } from '../player/CharacterModel';
+import type { CharacterId } from '../player/CharacterModel';
 import type { Player } from '../player/Player';
-import { Cultivation, parseSave, REALMS, realmOf, title } from '../progress/Cultivation';
-import { advance, QUESTS, type QuestEvent } from '../progress/Quests';
+import { Cultivation, parseSave, PERKS, REALMS, realmOf, SECTS, title } from '../progress/Cultivation';
+import { def, roll, type ItemId, type Piece, type Recipe } from '../progress/Items';
+import { advance, FINALE, QUESTS, type QuestEvent } from '../progress/Quests';
 import type { Pipeline } from '../rendering/Pipeline';
 import { shared, worldMaterial } from '../rendering/shared';
 import { AdventureHud } from '../ui/AdventureHud';
+import { stage } from '../ui/stage';
+import { Panel, type Choice, type TabId } from '../ui/Panel';
 import type { Buildings } from '../world/Buildings';
-import type { Mine, Ore } from '../world/Mine';
+import type { Forest } from '../world/Forest';
+import type { Lands } from '../world/Lands';
+import type { Mine } from '../world/Mine';
+import { PLACES } from '../world/places';
 import type { WorldData } from '../world/WorldData';
+import { Ambience } from './Ambience';
+import { Life, type Work } from './Life';
+import { Realm } from './Realm';
+import { screen } from './screens';
 
 const SAVE = 'jade.save', UP = new Vector3(0, 1, 0);
-const CAMPS: [FoeKind, string, number][] = [['iblis', 'demonCamp', 6], ['iblis', 'westGate', 3], ['iblis', 'eastCourt', 3], ['iblis', 'celestialGate', 4], ['wyrm', 'westGate', 1], ['krovath', 'eastCourt', 1], ['nyxarion', 'celestial', 1]];
 const NAMES: Record<CharacterId, string> = { maiden: 'Miko', swordsman: 'Pendekar', fenwillow: 'Fenwillow' };
+/** Subtitles of bosses without recorded voices. */
+const CRIES: Record<string, string> = {
+  durnhelm_taunt: 'Siapa yang berani menyentuh tungku leluhurku?', durnhelm_die: 'Apinya padam. Tempaanmu lebih keras.', thragmor_taunt: 'GRAAH! Daging segar masuk ke bentengku!', thragmor_die: 'Kau... kepala suku sekarang.', morvessa_taunt: 'Mawarku haus. Darahmu akan membuatnya mekar.', morvessa_die: 'Bahkan duri pun bisa layu.', naga_taunt: 'Sssss. Rawa ini punya penunggu.', naga_die: 'Air rawa kembali tenang.',
+};
 
-export interface Deps { scene: Scene; overlay: Scene; camera: PerspectiveCamera; gl: WebGLRenderer; assets: Assets; pipe: Pipeline; data: WorldData; physics: Physics; buildings: Buildings; mine: Mine; player: Player; input: Input; toast(s: string): void }
+export interface Deps { scene: Scene; overlay: Scene; camera: PerspectiveCamera; gl: WebGLRenderer; assets: Assets; pipe: Pipeline; data: WorldData; physics: Physics; buildings: Buildings; mine: Mine; lands: Lands; forest: Forest; wood: Material; player: Player; input: Input; toast(s: string): void; /** The camera jumps along with the player. */ snap(): void; /** A menu or conversation opened or closed. */ menu(open: boolean): void; atlas(): HTMLCanvasElement | null; pause(): void; playing(): boolean }
 
 /** The game on top of the world: fighting, sword flight, mining, cultivation, sects and the story. */
 export class Adventure {
@@ -37,11 +49,12 @@ export class Adventure {
   readonly soul = new Cultivation(parseSave(localStorage.getItem(SAVE)));
   readonly arena: Arena;
   readonly hud: AdventureHud;
-  readonly elders: Elder[] = [];
+  readonly realm: Realm;
+  readonly life: Life;
+  readonly panel: Panel;
   readonly cooldowns = [0, 0, 0];
   character: CharacterId = 'maiden';
   marker: Vector3 | null = null;
-  ready = false;
   private combo = 0;
   private comboTimer = 0;
   private wait = 0;
@@ -49,7 +62,12 @@ export class Adventure {
   private mounted = 0;
   private streak: Trail | null = null;
   private aura: Fx | null = null;
-  private dig: { ore: Ore; t: number; hit: boolean } | null = null;
+  private dig: { job: Work; t: number; hit: boolean } | null = null;
+  private ambience: Ambience;
+  private pinned: string | null = null;
+  private burn = 0;
+  private scan = 0;
+  private voyage = false;
   private pick: Fx | null = null;
   private beacon: Fx;
   private low = 0;
@@ -64,13 +82,18 @@ export class Adventure {
 
   constructor(private d: Deps) {
     const { data, player } = d; this.audio = new Audio((p) => d.assets.url(p)); this.fx = new Effects(d.pipe, (x, z) => data.coarseHeight(x, z)); d.overlay.add(this.fx.group);
-    this.hud = new AdventureHud((code) => this.press(code), { down: (a) => d.input.press(a as 'attack'), up: (a) => d.input.lift(a as 'attack') });
-    this.arena = new Arena(player, this.fx, this.audio, this.soul, data, d.physics, d.buildings, {
+    this.hud = new AdventureHud((code) => { if (code === 'Pause') d.pause(); else if (d.playing()) this.press(code); }, { down: (a) => d.input.press(a as 'attack'), up: (a) => d.input.lift(a as 'attack'), look: (x, y) => d.input.look(x, y) });
+    this.arena = new Arena(player, this.fx, this.audio, this.soul, data, d.physics, d.buildings, d.lands, {
       number: (p, t, k) => { this.hud.number(p, t, k); if (k === 'hurt') this.hud.hurt(); }, killed: (f) => this.killed(f), fallen: () => this.fall(),
-      taunt: (f) => { this.audio.play(f.type.boss ? 'roar' : 'growl', f.position, f.type.boss ? 1.4 : 0.9); if (f.type.boss) this.speak(`${f.type.kind}_taunt`, f.type.label, 3); },
+      taunt: (f) => { this.audio.play(f.type.boss ? 'roar' : 'growl', f.position, f.type.boss ? 1.4 : 0.9); if (f.type.boss) this.cry(f, 'taunt', 3); },
       enraged: (f) => { this.audio.play('roar', f.position, 1.6); this.fx.shake = 1.2; this.fx.spawn('ring', { at: f.position.clone().setY(f.position.y + 0.3), scale: 14, life: 1, color: 0xff3355, power: 3 }); if (f.type.kind === 'nyxarion') this.speak('nyxarion_phase', f.type.label, 4); this.hud.announce('Murka', `${f.type.label} mengamuk`); }, animate: (f, dt) => this.poseBoss(f, dt),
     });
     const lm = data.meta.landmarks; for (const [k, v] of Object.entries(lm)) this.spots.set(k, new Vector3(v[0], data.coarseHeight(v[0], v[2]), v[2]));
+    const show = async (o: Object3D) => { await d.gl.compileAsync(o, d.camera, d.scene).catch(() => undefined); d.scene.add(o); };
+    this.realm = new Realm(d.assets, data, d.buildings, d.lands, this.arena, show, (o) => d.scene.remove(o)); this.ambience = new Ambience(this.fx, d.lands, data);
+    this.life = new Life({ arena: this.arena, data, physics: d.physics, buildings: d.buildings, forest: d.forest, lands: d.lands, realm: this.realm, camera: d.camera, wood: d.wood, scene: d.scene, give: (id, n) => this.give(id, n), event: (e) => this.event(e), toast: d.toast, save: () => this.save(), rebuilt: () => { this.ambience.prune(); this.settle(); } }); d.scene.add(this.life.root);
+    this.panel = new Panel((t) => screen(this, t), (open) => d.menu(open), () => { const map = d.atlas(); return map && { map, data, at: { x: player.position.x, z: player.position.z, yaw: player.yaw }, marker: this.marker, found: new Set(this.soul.state.found), travel: (k) => void this.travel(k) }; });
+    this.spots.set('paladin', this.realm.open(this.spots.get('spawn')!.clone().lerp(this.spots.get('pavilion')!, 0.13), 0, 5)); this.spots.set('shirayume', this.realm.open(this.spots.get('spiritSpring')!, 4, 8)); this.settle();
     this.glide = this.buildSword(); d.scene.add(this.glide); player.onMount = (up) => { this.audio.play('mount', player.position); this.fx.spawn('ring', { at: player.position.clone(), scale: 3, life: 0.5, color: 0x7fd6ff }); if (up) { this.streak = this.fx.trail(0x66d0ff, 0.55, 34); this.speak(`${this.character}_fly`, NAMES[this.character], 1, 60); } else { this.streak?.end(); this.streak = null; } };
     this.beacon = this.fx.spawn('pillar', { scale: [1.4, 90, 1.4], life: 1e9, color: 0xffcc66, power: 0.8 }); this.beacon.hold = 0.3;
     const g = this.fx.spawn('glow', { at: d.mine.heart, scale: 7, life: 1e9, color: 0x1fb8a0, core: 0x4ff0d0, power: 0.28 }); g.hold = 0.3; this.track();
@@ -79,28 +102,11 @@ export class Adventure {
   /** Compiles effect shaders up front so the first spell does not stall. */
   warm() { const g = new Group(); g.add(...this.fx.samples()); this.d.overlay.add(g); this.d.gl.compile(this.d.overlay, this.d.camera); this.d.overlay.remove(g); }
 
-  /** Streams the cast in after the valley is playable. */
-  async populate() {
-    const { assets, scene, data } = this.d;
-    const show = async (o: Object3D) => { await this.d.gl.compileAsync(o, this.d.camera, scene).catch(() => undefined); scene.add(o); };
-    const elder = async (id: 'paladin' | 'shirayume', at: Vector3, face: Vector3) => { const e = await Elder.load(assets, id, at, Math.atan2(face.x - at.x, face.z - at.z)); this.elders.push(e); this.spots.set(id, at); await show(e.body.root); this.track(); };
-    const s = this.spots.get('spawn')!, pv = this.spots.get('pavilion')!, gate = this.near(s.clone().lerp(pv, 0.13), 0, 5), spring = this.near(this.spots.get('spiritSpring')!, 4, 8), jobs: (() => Promise<void>)[] = [];
-    this.spots.set('paladin', gate); this.spots.set('shirayume', spring); this.track(); jobs.push(() => elder('paladin', gate, s));
-    for (const [kind, place, n] of CAMPS) jobs.push(async () => {
-      const type = FOES[kind], c = this.spots.get(place)!, r = data.meta.landmarks[place][3];
-      for (let i = 0; i < n; i++) { const home = type.boss ? this.near(c, 9, 24, 6) : this.near(c.clone().add(this.tmp.set(Math.sin(i * 2.4) * r * 0.6, 0, Math.cos(i * 2.4) * r * 0.6)), 0, 10), body = kind === 'nyxarion' ? await Puppet.load(assets, kind, ['hair', 'drape']) : await CharacterModel.creature(assets, kind), f = new Foe(type, body, home); await show(f.root); this.arena.foes.push(f); }
-    });
-    jobs.push(() => elder('shirayume', spring, s));
-    for (const j of jobs) try { await j(); } catch (e) { console.error(e); }
-    this.ready = true;
-  }
-
-  /** Flattest open ground between two distances from a point. */
-  private near(c: Vector3, r0: number, r1: number, room = 3): Vector3 {
-    const { data } = this.d; let best = c, score = 1e9;
-    for (let r = r0; r <= r1; r += 1.5) for (let i = 0; i < 16; i++) { const q = (i / 16) * 6.283, x = c.x + Math.sin(q) * r, z = c.z + Math.cos(q) * r; let lo = 1e9, hi = -1e9, bad = 0; for (let k = 0; k < 8; k++) { const a = k * 0.785, px = x + Math.sin(a) * room, pz = z + Math.cos(a) * room, h = data.coarseHeight(px, pz); lo = Math.min(lo, h); hi = Math.max(hi, h); if (h < data.waterLevel(px, pz) + 0.3) bad += 3; for (const f of this.d.buildings.footprints) if (Math.hypot(f.x - px, f.z - pz) < f.r + 0.5) bad++; } const s = hi - lo + bad * 6 + r * 0.03; if (s < score) { score = s; best = new Vector3(x, data.coarseHeight(x, z), z); } if (r === 0) break; }
-    return best;
-  }
+  get ready() { return this.realm.ready; }
+  get elders(): readonly Elder[] { return this.realm.elders; }
+  /** Fighting, flying or travelling: no time for carpentry. */
+  get busy() { return this.arena.calm < 4 || this.d.player.flying || this.voyage; }
+  private settle() { this.realm.settle(this.spots, this.spots.get('spawn')!, this.life.home, this.soul.state.wives); this.track(); }
 
   private buildSword() {
     const g = new Group(), m = new Mesh(swordShape(0.062), worldMaterial(new MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.9, roughness: 0.22 }), { key: 'glider', edit: (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'vec3 kind = vColor.rgb; diffuseColor.rgb = kind.g > 1.5 ? vec3(0.95, 0.66, 0.24) : kind.g > 0.5 ? vec3(0.10, 0.05, 0.05) : vec3(0.72, 0.84, 0.90);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += kind.r * vec3(0.10, 0.85, 1.0) * (0.9 + 0.35 * sin(uTime * 4.0));'); } }));
@@ -116,15 +122,33 @@ export class Adventure {
     void this.audio.say(key, rank).then((s) => { if (s > 0) { if (rank >= 2 || !key.includes('skill')) this.hud.say(who, line, s + 0.6); const e = this.elders.find((x) => key.startsWith(x.id)); if (e) e.speaking = s; } });
   }
 
+  private cry(f: Foe, what: 'taunt' | 'die', rank: number) { const k = `${f.type.kind}_${what}`; if (LINES[k]) this.speak(k, f.type.label, rank); else if (CRIES[k]) this.hud.say(f.type.label, CRIES[k], 3.4); }
+
   choose(id: CharacterId, greet: boolean) { this.character = id; this.combo = 0; this.cooldowns.fill(0); this.hud.skills(STYLES[id].skills); this.pick = null; if (greet) this.speak(`${id}_select`, NAMES[id], 2); this.audio.preload([1, 2, 3].map((n) => `${id}_skill${n}`)); }
   start() { this.audio.start(); this.choose(this.character, true); }
 
   // --- story ---------------------------------------------------------------
 
-  private track() { const q = QUESTS[this.soul.state.quest], p = q ? this.spots.get(q.place) : undefined; this.marker = p ?? null; if (this.beacon) { this.beacon.mesh.visible = !!p; if (p) this.beacon.mesh.position.set(p.x, this.d.data.coarseHeight(p.x, p.z) + 44, p.z); } }
+  /** Points the beacon at a person until they are reached. */
+  pin(id: string) { this.pinned = id; this.track(); this.d.toast('Ditandai di peta'); }
+  private track() { const q = QUESTS[this.soul.state.quest], p = this.spots.get(this.pinned ?? q?.place ?? ''); this.marker = p ?? null; if (this.beacon) { this.beacon.mesh.visible = !!p; if (p) this.beacon.mesh.position.set(p.x, this.d.data.coarseHeight(p.x, p.z) + 44, p.z); } }
 
   event(e: QuestEvent) {
     const done = advance(this.soul.state, e); if (done) { this.soul.gain(done.xp); this.gainStones(done.stones); this.audio.play('chime'); this.hud.announce('Misi selesai', `${done.title}${done.stones ? `, +${done.stones} batu spiritual` : ''}`); if (done.on === 'mine') this.arena.after(1.2, () => this.speak('paladin_mined', 'Penjaga Sekte Pedang Langit', 2)); if (done.on === 'level') this.arena.after(3, () => this.speak('paladin_demons', 'Penjaga Sekte Pedang Langit', 2)); this.track(); } this.save();
+  }
+
+  /** Adds loot to the bag and shows it at the edge of the screen. */
+  give(id: ItemId, n: number) { this.soul.add(id, n); const d = def(id); this.hud.loot(d.name, n, d.color, d.icon); if (d.rarity >= 3) { this.audio.play('chime'); this.d.toast(`${d.name}!`); } this.saveIn = Math.max(this.saveIn, 1); }
+
+  station(at: Recipe['at']) { const p = this.d.player.position, c = this.d.data.meta.cave; return at === 'tangan' || (at === 'api' ? this.life.near('api', p, 6) || this.life.near('tempa', p, 6) || this.d.lands.fires.some((f) => f.at.distanceTo(p) < 5) : this.life.near('tempa', p, 6) || (Math.hypot(p.x - c.x, p.z - c.z) < 30 && p.y < c.y + 12)); }
+  craft(r: Recipe) { if (!this.station(r.at) || !this.soul.take(r.need, r.stones)) { this.audio.play('denied'); return; } this.audio.play(r.at === 'tempa' ? 'mine' : 'chime'); this.give(r.out, r.n); this.event(`craft:${r.out}`); }
+  build(p: Piece) { this.panel.close(); this.life.plan(p); }
+
+  /** Flies the player to a discovered place behind a short fade. */
+  async travel(k: string) { const l = this.d.data.meta.landmarks[k]; if (!l || this.busy) { this.audio.play('denied'); this.d.toast('Tidak bisa bepergian sekarang'); return; } const c = this.realm.open(this.spots.get(k)!, Math.min(l[3] * 0.4, 14), Math.min(l[3], 34)); await this.shift(c); }
+  private async shift(to: Vector3) {
+    const p = this.d.player; if (this.voyage) return; this.voyage = true; p.frozen = true; p.sitting = false; this.stopDig(); this.audio.play('mount', p.position); document.body.classList.add('voyage');
+    try { await Promise.all([this.d.data.loadAround(to.x, to.z, 260), new Promise((r) => setTimeout(r, 420))]); p.dismount(); p.teleport(to.clone().setY(Math.max(to.y, this.d.lands.floor(to.x, to.z, to.y + 1)) + 0.25)); this.d.snap(); await Promise.race([this.realm.around(p.position), new Promise((r) => setTimeout(r, 2500))]); } finally { p.frozen = false; this.voyage = false; document.body.classList.remove('voyage'); }
   }
 
   private gainStones(n: number) { this.soul.state.stones += n; this.saveIn = 1; }
@@ -137,20 +161,36 @@ export class Adventure {
 
   private killed(f: Foe) {
     this.soul.gain(f.type.xp); this.audio.play(f.type.boss ? 'explosion' : 'burst', f.position); const at = f.chest(new Vector3()); if (f.type.stones) this.drop(at, f.type.stones, f.type.kind === 'nyxarion'); else if (Math.random() < 0.5) this.drop(at, 1);
-    if (f.type.boss) { this.speak(`${f.type.kind}_die`, f.type.label, 4); this.hud.announce('Iblis tumbang', f.type.label); this.fx.spawn('pillar', { at: at.clone().setY(at.y + 14), scale: [3, 30, 3], life: 2, color: 0xffd080 }); this.arena.after(4, () => this.soul.state.quest === QUESTS.length - 1 && this.speak('paladin_end', 'Penjaga Sekte Pedang Langit', 3)); }
+    const st = this.soul.state; st.kills[f.type.kind] = (st.kills[f.type.kind] ?? 0) + 1; if (st.sect === 'demon') this.soul.heal(0.08); for (const [id, n] of roll(f.type.kind, this.soul.luck)) this.give(id, n);
+    if (f.type.boss) { this.cry(f, 'die', 4); this.hud.announce('Penguasa tumbang', f.type.label); this.fx.spawn('pillar', { at: at.clone().setY(at.y + 14), scale: [3, 30, 3], life: 2, color: 0xffd080 }); if (f.type.kind === 'nyxarion') this.arena.after(4, () => st.quest === FINALE && this.speak('paladin_end', 'Penjaga Sekte Pedang Langit', 3)); }
     this.event(`kill:${f.type.kind}`);
   }
 
   private fall() {
-    const p = this.d.player; p.frozen = true; p.dismount(); p.sitting = false; p.act('death', 9, 1, 0); this.dig = null; this.arena.clear(); this.hud.fallen(true); this.audio.play('gong', undefined, 0.7);
-    this.arena.after(3.6, () => { const s = this.spots.get('pavilion')!; p.stopAct(); p.frozen = false; p.invulnerable = 3; p.teleport(this.near(s, 13, 18).clone().add(this.tmp.set(0, 0.3, 0))); this.soul.revive(); this.arena.alive = true; this.hud.fallen(false); this.d.toast('Jiwamu kembali ke Cloudwatch Pavilion'); this.save(); });
+    const p = this.d.player; p.frozen = true; p.dismount(); p.sitting = false; this.life.cancel(); p.act('death', 9, 1, 0); this.dig = null; this.arena.clear(); this.hud.fallen(true); this.audio.play('gong', undefined, 0.7);
+    this.arena.after(3.6, () => { const s = this.spots.get('pavilion')!; p.stopAct(); p.frozen = false; p.invulnerable = 3; p.teleport(this.realm.open(s, 13, 18).clone().add(this.tmp.set(0, 0.3, 0))); this.soul.revive(); this.arena.alive = true; this.hud.fallen(false); this.d.toast('Jiwamu kembali ke Cloudwatch Pavilion'); this.save(); });
   }
 
   private talk(e: Elder) {
-    const st = this.soul.state, q = QUESTS[st.quest], first = q?.on === `talk:${e.id}`; e.speaking = 2;
-    if (first) { const last = st.quest === QUESTS.length - 1; this.speak(last ? 'paladin_end' : `${e.id}_greet`, e.label, 3); this.event(`talk:${e.id}`); }
-    else if (st.sect !== e.sect) { st.sect = e.sect; this.audio.play('gong', e.position); this.hud.announce(e.sect === 'sword' ? 'Sekte Pedang Langit' : 'Sekte Teratai Giok', e.sect === 'sword' ? 'Kamu menjadi murid. Serangan +15%' : 'Kamu menjadi murid. Pemulihan qi dan darah +30%'); this.fx.spawn('circle', { at: this.d.player.position.clone().setY(this.d.player.position.y + 0.1), scale: 3, life: 2, color: e.sect === 'sword' ? 0xffc060 : 0x58f0c8 }); this.speak(`${e.id}_idle`, e.label, 2); this.save(); }
-    else { this.speak(`${e.id}_idle`, e.label, 2); if (e.id === 'shirayume') { this.soul.revive(); this.fx.burst(this.d.player.position.clone().setY(this.d.player.position.y + 1), 60, { color: 0x8ff5e0, speed: 3, life: 1.6, size: 0.12, radius: 1, up: 1 }); this.audio.play('chime'); } }
+    const st = this.soul.state, q = QUESTS[st.quest], w = e.who; e.speaking = 2; if (this.pinned === e.id) { this.pinned = null; this.track(); }
+    if (q?.on === `talk:${e.id}`) { if (LINES[`${e.id}_greet`]) this.speak(st.quest === FINALE ? 'paladin_end' : `${e.id}_greet`, e.label, 3); else this.hud.say(e.label, w.lines[0], 5); this.event(`talk:${e.id}`); return; }
+    const wife = st.wives.includes(e.id), favour = st.favour[e.id] ?? 0, choices: Choice[] = [];
+    if (w.sect && st.sect !== w.sect) choices.push({ label: `Gabung ${SECTS[w.sect]}`, run: () => this.join(e) });
+    if (e.id === 'shirayume') choices.push({ label: 'Terima berkah', run: () => { this.speak('shirayume_idle', e.label, 2); this.soul.revive(); this.fx.burst(this.d.player.position.clone().setY(this.d.player.position.y + 1), 60, { color: 0x8ff5e0, speed: 3, life: 1.6, size: 0.12, radius: 1, up: 1 }); this.audio.play('chime'); } });
+    if (wife) { const wait = (st.gifts[e.id] ?? 0) + 6e5 - Date.now(); choices.push({ label: wait > 0 ? `Hadiah lagi ${Math.ceil(wait / 6e4)} menit` : 'Terima hadiah darinya', off: wait > 0, run: () => { st.gifts[e.id] = Date.now(); const pick: ItemId[] = ['teh', 'bubur', 'pkultivasi', 'giok', 'pdarah', 'bteratai']; this.give(pick[Math.floor(Math.random() * pick.length)], 1 + Math.floor(Math.random() * 2)); this.hud.say(e.label, 'Kubuatkan ini untukmu. Jangan lupa makan.', 4); this.save(); } }, { label: 'Minum teh bersama', run: () => { this.soul.feel('Harmoni', { hp: 1, qi: 1, power: 0.15, seconds: 300 }); this.d.player.sitting = true; e.speaking = 4; this.audio.play('chime'); this.hud.say(e.label, 'Duduklah di sampingku. Lembah bisa menunggu sebentar.', 5); this.petals(e.position); } }); }
+    else if (w.wed) { choices.push({ label: `Beri hadiah, kedekatan ${favour}/100`, run: () => this.gift(e) }); if (favour >= 100) choices.push({ label: 'Lamar dengan Cincin sumpah', off: !st.bag.cincin, run: () => this.propose(e) }); }
+    choices.push({ label: 'Sampai jumpa', run: () => undefined }); this.panel.ask(e.label, w.lines[Math.floor(Math.random() * w.lines.length)], choices);
+  }
+
+  private petals(at: Vector3) { this.fx.burst(at.clone().setY(at.y + 1.4), 90, { color: 0xff9ac4, speed: 3.4, life: 2.6, size: 0.12, up: 1, radius: 1.2 }); }
+  private join(e: Elder) { const s = e.who.sect; if (!s) return; this.soul.state.sect = s; this.audio.play('gong', e.position); this.hud.announce(SECTS[s], `Kamu menjadi murid. ${PERKS[s]}`); this.fx.spawn('circle', { at: this.d.player.position.clone().setY(this.d.player.position.y + 0.1), scale: 3, life: 2, color: 0xffc060 }); if (LINES[`${e.id}_idle`]) this.speak(`${e.id}_idle`, e.label, 2); this.event('join'); }
+  private gift(e: Elder) {
+    const st = this.soul.state, list = (Object.keys(st.bag) as ItemId[]).filter((k) => def(k).favour && (st.bag[k] ?? 0) > 0); if (!list.length) { this.panel.ask(e.label, 'Kamu belum punya hadiah. Rangkai buket bunga atau tusuk rambut giok di menu Rakit.', [{ label: 'Baik', run: () => undefined }]); return; }
+    this.panel.ask(e.label, 'Untukku?', [...list.slice(0, 5).map((k): Choice => ({ label: `${def(k).name} ×${st.bag[k]}`, run: () => { const n = Math.round((def(k).favour ?? 0) * (st.sect === 'hehuan' ? 1.5 : 1)); if (!this.soul.take({ [k]: 1 })) return; const f = st.favour[e.id] = Math.min(100, (st.favour[e.id] ?? 0) + n); e.speaking = 2; this.audio.play('chime'); this.petals(e.position); this.hud.say(e.label, f >= 100 ? 'Hatiku sudah lama memilihmu. Kau tahu apa yang harus kau bawa.' : f > 50 ? 'Kau selalu ingat apa yang kusukai.' : 'Terima kasih. Ini indah.', 4); this.save(); } })), { label: 'Batal', run: () => undefined }]);
+  }
+  private propose(e: Elder) {
+    const st = this.soul.state; if (st.wives.includes(e.id) || !this.soul.take({ cincin: 1 })) return; st.wives.push(e.id); const p = this.d.player.position; e.speaking = 5; this.audio.play('gong', p); this.audio.play('breakthrough', p, 0.7); this.hud.say(e.label, e.who.wed ?? '', 7); this.hud.announce('Terikat sumpah', `${e.label} kini pasanganmu`);
+    for (let i = 0; i < 5; i++) this.arena.after(i * 0.5, () => this.petals(i % 2 ? p : e.position)); this.fx.spawn('lotus', { at: p.clone().lerp(e.position, 0.5), scale: 2.6, life: 4, color: 0xff9ac4, power: 1.6 }); this.event('marry'); this.arena.after(8, () => this.settle());
   }
 
   private breakthrough() {
@@ -164,8 +204,12 @@ export class Adventure {
   // --- actions -------------------------------------------------------------
 
   press(code: string): boolean {
+    if (this.panel.busy) { if (code === 'Escape') this.panel.back(); else { const t = TABS[code]; if (t) this.panel.toggle(t); } return true; }
+    if (this.life.placing) { if (code === 'KeyR') { this.life.turn(); return true; } if (code === 'KeyX' || code === 'Escape') { this.life.cancel(); return true; } if (code === 'KeyE') { this.life.confirm(); return true; } }
+    const tab = TABS[code]; if (tab) { if (this.arena.alive) this.panel.show(tab); return true; }
     const p = this.d.player; if (!this.arena.alive || p.frozen) return false; const i = ['KeyQ', 'KeyR', 'KeyF'].indexOf(code);
     if (i >= 0) { this.skill(i); return true; }
+    if (code === 'KeyX' || code === 'KeyT') { const t = code === 'KeyX' ? this.life.raze(p.position) : this.life.tame(p.position); if (t?.code === code) { t.run?.(); return true; } return false; }
     if (code === 'KeyV') { if (p.flying) p.dismount(); else p.mount(); this.stopDig(); return true; }
     if (code === 'KeyC') { if (p.sitting) p.sitting = false; else if (p.state === 'ground') { p.stopAct(); p.sitting = true; this.stopDig(); } else this.audio.play('denied'); return true; }
     if (code === 'KeyB') { this.breakthrough(); return true; }
@@ -190,21 +234,40 @@ export class Adventure {
 
   private stopDig() { if (this.dig) { this.dig = null; this.d.player.stopAct(); } if (this.pick) { this.fx.kill(this.pick); this.pick = null; } this.hud.mining(0); }
 
-  private mining(dt: number) {
-    const { player: p, input, mine } = this.d, held = input.held.has('use'); let d = this.dig; if (d && (!held || d.ore.left <= 0 || p.state !== 'ground')) { this.stopDig(); d = null; }
-    if (!d && held && p.state === 'ground' && !p.busy) { const o = mine.nearest(p.position, 3.1); if (o) { d = this.dig = { ore: o, t: 0, hit: false }; p.sitting = false; p.act('mine', 0.95, 1, 0, true); } }
-    if (!d) return; p.turnTo(Math.atan2(d.ore.position.x - p.position.x, d.ore.position.z - p.position.z)); d.t += dt;
-    if (!this.pick) { this.pick = this.fx.spawn('pick', { scale: 1.25, life: 1e9, color: 0x58d8ff, power: 1.7 }); this.pick.hold = 0.4; }
-    if (d.t > 0.6 && !d.hit) { d.hit = true; const o = d.ore, at = o.position.clone(), color = o.rich ? 0xb070ff : 0x40f0d0; this.audio.play('mine', at, 1.2); this.fx.burst(at, 26, { color, speed: 6, life: 0.6, size: 0.09, gravity: 1, up: 1 }); this.fx.shake = Math.max(this.fx.shake, 0.25); if (mine.strike(o)) { this.audio.play('shatter', at, 1.1); this.fx.burst(at, 70, { color, speed: 8, life: 1, size: 0.13, up: 1, radius: 0.5 }); this.drop(at, o.rich ? 4 : 2, o.rich); this.soul.gain(o.rich ? 10 : 5); this.speak(`${this.character}_mine`, NAMES[this.character], 1, 90); this.event('mine'); this.stopDig(); return; } }
-    if (d.t >= 0.95) { d.t = 0; d.hit = false; p.act('mine', 0.95, 1, 0, true); } this.hud.mining((3 - d.ore.left + clamp(d.t / 0.6) * (d.hit ? 0 : 1)) / 3);
+  /** Ore or tree within reach. */
+  private job(): Work | null {
+    const p = this.d.player.position, mine = this.d.mine, o = mine.nearest(p, 3.1); if (!o) return this.life.tree(p);
+    return { at: o.position, tool: 'pick', sound: 'mine', color: o.rich ? 0xb070ff : 0x40f0d0, max: 3, left: () => o.left, hit: () => mine.strike(o), done: () => { const at = o.position.clone(), luck = this.soul.luck; this.audio.play('shatter', at, 1.1); this.fx.burst(at, 70, { color: o.rich ? 0xb070ff : 0x40f0d0, speed: 8, life: 1, size: 0.13, up: 1, radius: 0.5 }); this.drop(at, o.rich ? 4 : 2, o.rich); this.give('batu', 2 + Math.floor(Math.random() * 3)); if (Math.random() < 0.45 * luck) this.give('besi', 1 + Math.floor(Math.random() * 2)); if (Math.random() < (o.rich ? 0.6 : 0.16) * luck) this.give('giok', 1); this.soul.gain(o.rich ? 10 : 5); this.speak(`${this.character}_mine`, NAMES[this.character], 1, 90); this.event('mine'); } };
   }
 
+  private labour(dt: number) {
+    const { player: p, input } = this.d, held = input.held.has('use'); let d = this.dig; if (d && (!held || d.job.left() <= 0 || p.state !== 'ground')) { this.stopDig(); d = null; }
+    if (!d && held && p.state === 'ground' && !p.busy && !this.life.cast && !this.offer) { const j = this.job(); if (j) { d = this.dig = { job: j, t: 0, hit: false }; p.sitting = false; p.act('mine', 0.95, 1, 0, true); } }
+    if (!d) return; const j = d.job; p.turnTo(Math.atan2(j.at.x - p.position.x, j.at.z - p.position.z)); d.t += dt;
+    if (!this.pick) { this.pick = this.fx.spawn(j.tool, { scale: 1.25, life: 1e9, color: j.tool === 'axe' ? 0xffc070 : 0x58d8ff, power: 1.7 }); this.pick.hold = 0.4; }
+    if (d.t > 0.6 && !d.hit) { d.hit = true; this.audio.play(j.sound, j.at, 1.2); this.fx.burst(j.at, 26, { color: j.color, speed: 6, life: 0.6, size: 0.09, gravity: 1, up: 1 }); this.fx.shake = Math.max(this.fx.shake, 0.25); if (j.hit()) { this.stopDig(); j.done(); return; } }
+    if (d.t >= 0.95) { d.t = 0; d.hit = false; p.act('mine', 0.95, 1, 0, true); } this.hud.mining((j.max - j.left() + clamp(d.t / 0.6) * (d.hit ? 0 : 1)) / j.max);
+  }
+
+  /** True while E belongs to a person, portal or field rather than to tools. */
+  private offer = false;
   private use() {
-    const p = this.d.player.position; let prompt: [string, string] | null = null; const e = this.elders.find((x) => x.position.distanceTo(p) < 3.6);
-    if (e) { const q = QUESTS[this.soul.state.quest], talk = q?.on === `talk:${e.id}`; prompt = ['KeyE', talk ? `Bicara dengan ${e.label}` : this.soul.state.sect !== e.sect ? `Gabung ${e.sect === 'sword' ? 'Sekte Pedang Langit' : 'Sekte Teratai Giok'}` : e.id === 'shirayume' ? 'Terima berkah penyembuhan' : `Bicara dengan ${e.label}`]; if (this.d.input.consume('use')) this.talk(e); }
-    else if (!this.dig && this.d.player.state === 'ground' && this.d.mine.nearest(p, 3.1)) prompt = ['KeyE', 'Tahan untuk menambang'];
-    else if (this.soul.ready && this.ceremony <= 0 && this.d.player.state === 'ground' && this.arena.calm > 3) prompt = ['KeyB', `Terobosan, ${this.soul.cost} batu spiritual`];
-    else if (this.d.player.sitting && this.soul.full) prompt = ['KeyE', `Butuh ${this.soul.cost} batu spiritual untuk terobosan`]; this.d.input.consume('use'); this.hud.prompt(prompt?.[0] ?? null, prompt?.[1]);
+    const pl = this.d.player, p = pl.position; let prompt: [string, string] | null = null, run: (() => void) | undefined; this.offer = false;
+    const e = this.elders.find((x) => x.position.distanceTo(p) < 3.6), gate = this.d.lands.portals.find((g) => g.at.distanceTo(p) < 4.6), l = this.life.placing;
+    if (l) prompt = ['KeyE', (l.ok ? `Letakkan ${l.piece.name}` : 'Tempat ini tidak cocok') + (stage.touch ? '' : ', R putar, X batal')];
+    else if (e) { prompt = ['KeyE', `Bicara dengan ${e.label}`]; run = () => this.talk(e); }
+    else if (gate) { prompt = ['KeyE', gate.label]; run = () => void this.shift(gate.to); }
+    else if (!this.dig && pl.state === 'ground') {
+      const d = this.life.deed(p); if (d && d.label !== 'Memancing') { prompt = [d.code, d.label]; if (d.code === 'KeyE') run = d.run; } else { const j = this.job(); if (j) prompt = ['KeyE', j.tool === 'axe' ? 'Tahan untuk menebang' : 'Tahan untuk menambang']; else if (this.soul.ready && this.ceremony <= 0 && this.arena.calm > 3) prompt = ['KeyB', `Terobosan, ${this.soul.cost} batu spiritual`]; else if (d) { prompt = [d.code, d.label]; run = d.run; } else if (pl.sitting && this.soul.full) prompt = ['', `Butuh ${this.soul.cost} batu spiritual untuk terobosan`]; else if (this.arena.calm > 6) { const x = this.life.raze(p); if (x) prompt = [x.code, x.label]; } }
+    }
+    this.offer = !!run; if (this.d.input.consume('use')) { if (l) this.life.confirm(); else run?.(); } this.hud.prompt(prompt?.[0] ?? null, prompt?.[1]);
+  }
+
+  /** Lava burns and throws the player back up; new places are remembered. */
+  private hazards(dt: number) {
+    const p = this.d.player, q = p.position, { data } = this.d, [cx, cz, r, level] = data.meta.lava; this.burn -= dt;
+    if (q.y < level + 0.15 && this.burn <= 0 && Math.hypot(q.x - cx, q.z - cz) < r && this.arena.alive) { this.burn = 0.7; p.invulnerable = 0; this.arena.hurtPlayer(this.soul.maxHp * 0.16, q); p.velocity.y = 11; q.y = level + 0.4; p.state = 'air'; this.audio.play('burst', q); this.fx.burst(q, 50, { color: 0xff6a22, speed: 7, life: 1, size: 0.18, up: 2 }); }
+    if ((this.scan -= dt) > 0) return; this.scan = 0.5; const f = this.soul.state.found; for (const [k, [x, , z, s]] of Object.entries(data.meta.landmarks)) if (PLACES[k] && !f.includes(k) && Math.hypot(x - q.x, z - q.z) < Math.max(s * 1.4, 26)) { f.push(k); this.soul.gain(8); this.saveIn = 1; }
   }
 
   // --- frame ---------------------------------------------------------------
@@ -212,11 +275,11 @@ export class Adventure {
   /** Runs before the player moves. */
   update(dt: number, active: boolean) {
     const { player: p, input, camera, data } = this.d, a = this.arena, s = this.soul; this.wait -= dt; this.comboTimer -= dt; this.ceremony -= dt; this.low -= dt; if (this.comboTimer < 0) this.combo = 0; for (let i = 0; i < 3; i++) this.cooldowns[i] = Math.max(0, this.cooldowns[i] - dt);
-    if (active && a.alive && !p.frozen) { if (input.consume('dodge')) this.dodge(); const hit = input.consume('attack'); if ((hit || input.held.has('attack')) && this.wait <= 0 && p.state !== 'swim') this.attack(); this.mining(dt); this.use(); } else this.hud.prompt(null);
-    s.update(dt, p.sitting); if (p.sitting && this.ceremony <= 0) { if (!s.full) s.gain((dt * s.need) / (14 + s.state.level * 4)); this.fx.burst(this.tmp.copy(p.position).setY(p.position.y + 0.3), Math.random() < dt * 26 ? 1 : 0, { color: 0x7ff0d8, speed: 0.9, life: 2.4, size: 0.1, radius: 2.4, up: 2 }); if (!this.aura) { this.aura = this.fx.spawn('circle', { at: p.position.clone().setY(p.position.y + 0.08), scale: 1.9, life: 1e9, color: 0x58f0c8, power: 1.5 }); this.aura.hold = 0.5; } } else if (this.aura) { this.fx.kill(this.aura); this.aura = null; }
+    if (active && a.alive && !p.frozen) { if (input.consume('dodge')) this.dodge(); const hit = input.consume('attack'); if (this.life.placing) { if (hit) this.life.confirm(); } else if ((hit || input.held.has('attack')) && this.wait <= 0 && p.state !== 'swim') this.attack(); this.use(); this.labour(dt); this.hazards(dt); } else this.hud.prompt(null);
+    p.haste = s.state.sect === 'qingyun' ? 1.25 : 1; s.update(dt, p.sitting); const rest = p.sitting ? this.life.restful(p.position) : null; if (rest === 'kolam') { s.heal(dt * 0.12); s.qi = Math.min(s.maxQi, s.qi + dt * 30); } if (p.sitting && this.ceremony <= 0) { if (!s.full) s.gain(((rest ? 1.5 : 1) * dt * s.need) / (14 + s.state.level * 4)); this.fx.burst(this.tmp.copy(p.position).setY(p.position.y + 0.3), Math.random() < dt * 26 ? 1 : 0, { color: 0x7ff0d8, speed: 0.9, life: 2.4, size: 0.1, radius: 2.4, up: 2 }); if (!this.aura) { this.aura = this.fx.spawn('circle', { at: p.position.clone().setY(p.position.y + 0.08), scale: 1.9, life: 1e9, color: 0x58f0c8, power: 1.5 }); this.aura.hold = 0.5; } } else if (this.aura) { this.fx.kill(this.aura); this.aura = null; }
     if (a.alive && s.hp < s.maxHp * 0.3 && this.low <= 0) { this.low = 45; this.speak(`${this.character}_low`, NAMES[this.character], 1); }
     a.update(dt); this.d.mine.update(dt); if (this.saveIn > 0 && (this.saveIn -= dt) <= 0) this.save();
-    for (const e of this.elders) e.update(dt, p.position); this.fx.update(dt); this.ride(dt);
+    this.realm.update(dt, p.position); this.life.update(dt); this.ambience.update(dt, p.position); for (const e of this.elders) e.update(dt, p.position); this.fx.update(dt); this.ride(dt);
     if (p.state === 'ground') { this.stepAcc += Math.hypot(p.velocity.x, p.velocity.z) * dt; if (this.stepAcc > 1.55) { this.stepAcc = 0; this.audio.play('step', p.position, 0.7); } }
     const boss = a.foes.find((f) => f.type.boss && f.fighting), brawl = a.foes.some((f) => f.fighting); this.audio.tension = boss ? 1 : brawl || a.calm < 5 ? 0.62 : 0;
     const river = data.meta.river.reduce((m, r) => Math.min(m, Math.hypot(r[0] - p.position.x, r[1] - p.position.z) - r[3]), 1e9); this.right.setFromMatrixColumn(camera.matrixWorld, 0); this.audio.listener(camera.position, this.right); this.audio.update(dt, p.velocity.length(), clamp(1 - river / 60) * clamp(1 - (p.position.y - 45) / 90));
@@ -231,6 +294,7 @@ export class Adventure {
 
   /** Called after the camera moved. */
   draw(dt: number) {
+    document.body.classList.toggle('placing', !!this.life.placing);
     const p = this.d.player.position, s = this.soul.state, m = this.marker, boss = this.arena.foes.filter((f) => f.type.boss && f.fighting).sort((x, y) => x.position.distanceTo(p) - y.position.distanceTo(p))[0] ?? null, style = STYLES[this.character]; this.d.camera.getWorldDirection(this.dir);
     this.hud.quest(QUESTS[s.quest], s.count, m ? m.distanceTo(p) : null); if (m) { const d = Math.hypot(m.x - p.x, m.z - p.z); this.beacon.mesh.visible = d > 12; this.beacon.u.uPower.value = 0.75 * clamp((d - 12) / 20); }
     const aimed = this.arena.target(this.d.camera.position, this.dir, Math.max(style.reach, 24), 0.2); this.hud.update(dt, this.soul, this.cooldowns, style.skills, this.d.player.flying, this.d.player.sitting, this.arena.foes, boss, this.d.camera, !!aimed, this.arena.calm < 5);
@@ -245,3 +309,4 @@ export class Adventure {
 }
 
 const BASIS = new Matrix4();
+const TABS: Partial<Record<string, TabId>> = { KeyI: 'tas', Tab: 'tas', KeyK: 'rakit', KeyN: 'bangun', KeyM: 'peta', KeyJ: 'makhluk', KeyL: 'sekte', KeyO: 'pasangan' };

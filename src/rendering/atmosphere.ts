@@ -54,6 +54,7 @@ float density(vec3 p) {
   d += 0.0044 * uMist * far * smoothstep(0.52, 0.74, q) * exp(-pow((p.y - 150.0 - n * 90.0) / 46.0, 2.0));
   d += 0.0030 * uMist * far * smoothstep(0.56, 0.78, q) * exp(-pow((p.y - 330.0 - m * 90.0) / 40.0, 2.0));
   d += 0.016 * smoothstep(-10.0, -95.0, p.y - q * 90.0);
+  d *= 1.0 - uCave * 0.85; d += 0.0055 * uHell * exp(-max(p.y - uLava.w, 0.0) / 34.0) * (0.35 + q);
   return d;
 }
 float hg(float c, float g) { float k = 1.0 + g * g - 2.0 * g * c; return (1.0 - g * g) / (12.566 * k * sqrt(k)); }

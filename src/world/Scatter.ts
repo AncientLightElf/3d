@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Quatern
 
 export interface Part { geometry: BufferGeometry; material: Material }
 export interface ScatterType { name: string; lods: Part[][]; capacity: number[]; shadow: boolean }
-export interface Item { type: number; m: Matrix4; x: number; y: number; z: number; s: number; r: number }
+export interface Item { type: number; m: Matrix4; x: number; y: number; z: number; s: number; r: number; /** Felled trees are skipped until they grow back. */ hidden?: boolean }
 
 const CELL = 64;
 const v = new Vector3();
@@ -45,7 +45,7 @@ export class Scatter {
     this.lastPos.copy(cam); this.lastDir.copy(dir);
     const n = this.types.map((t) => t.lods.map(() => 0));
     this.forNear(cam.x, cam.z, max, (it, d) => {
-      const lim = far(it); if (d > lim) return;
+      const lim = far(it); if (d > lim || it.hidden) return;
       if (d > 45 + it.s * 8 && (it.x - cam.x) * dir.x + (it.z - cam.z) * dir.z < d * 0.25) return;
       const step = near * Math.max(1, it.r / 6), lod = d < step ? 0 : d < step * 2.6 || this.types[it.type].lods.length < 3 ? 1 : 2, c = n[it.type], cap = this.types[it.type].capacity[lod];
       if (c[lod] >= cap) return;

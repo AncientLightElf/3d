@@ -31,6 +31,7 @@ export function creatureMaterial(src: MeshStandardMaterial, flash: { value: numb
 export class CharacterModel {
   readonly root = new Group();
   private mixer: AnimationMixer;
+  private dead = false;
   private actions = new Map<string, AnimationAction>();
   private current = '';
   private springs: SpringBones;
@@ -57,7 +58,7 @@ export class CharacterModel {
   }
 
   /** An independent copy that can flash and dissolve. */
-  static async creature(assets: Assets, name: string): Promise<CharacterModel> { const g = await assets.model(name); return new CharacterModel(clone(g.scene), g.animations, true); }
+  static async creature(assets: Assets, name: string): Promise<CharacterModel> { const g = await assets.creature(name); return new CharacterModel(clone(g.scene), g.animations, true); }
 
   bone(name: string) { return this.scene.getObjectByName(name); }
 
@@ -69,7 +70,7 @@ export class CharacterModel {
   }
 
   play(name: string, fade = 0.22, speed = 1, once = false) {
-    const a = this.actions.get(name); if (!a) return;
+    const a = this.actions.get(name); if (!a || this.dead) return;
     a.timeScale = speed;
     if (this.current === name) return;
     const prev = this.actions.get(this.current); this.current = name;
@@ -78,13 +79,19 @@ export class CharacterModel {
 
   /** Plays a clip from its start even when it is already running. */
   act(name: string, speed = 1, fade = 0.09, loop = false) {
-    const a = this.actions.get(name); if (!a) return;
+    const a = this.actions.get(name); if (!a || this.dead) return;
     if (this.current === name) { a.time = 0; a.paused = false; a.timeScale = speed; a.play(); } else this.play(name, fade, speed, !loop);
   }
+
+  has(name: string) { return this.actions.has(name); }
+
+  /** Frees what an independent copy owns; geometry and textures stay with the asset cache. */
+  dispose() { this.dead = true; this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.scene); for (const m of meshes(this.scene)) { (m.material as MeshStandardMaterial).dispose(); (m as { skeleton?: { dispose(): void } }).skeleton?.dispose(); } }
 
   length(name: string) { return this.actions.get(name)?.getClip().duration ?? 0; }
 
   update(dt: number, velocity: Vector3) {
+    if (this.dead) return;
     this.mixer.update(dt); this.root.updateMatrixWorld(true);
     const w = shared.uWind.value, t = shared.uTime.value, gust = 0.55 + 0.45 * Math.sin(t * 0.9) * Math.sin(t * 0.37 + 1);
     this.springs.update(dt, this.wind.set(w.x * w.z * gust, 0.1 * Math.sin(t * 2.1), w.y * w.z * gust).addScaledVector(velocity, -0.12));

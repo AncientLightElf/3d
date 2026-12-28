@@ -56,16 +56,16 @@ export class Impostors {
     const w = CELL * VIEWS, h = CELL * types.length, rts = [0, 1].map(() => { const r = new WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter }); r.texture.anisotropy = 4; return r; });
     const cam = new OrthographicCamera(), old = gl.getClearColor(new Color()), oldA = gl.getClearAlpha(), auto = gl.autoClear;
     const vert = 'attribute vec3 aColor; varying vec2 vUv2; varying vec3 vN; varying vec3 vC; void main() { vUv2 = uv; vN = mat3(viewMatrix) * mat3(modelMatrix) * normal; vC = color.rgb; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'.replace('attribute vec3 aColor; ', '');
-    const mk = (map: Texture | null, leaf: boolean, pass: number) => new ShaderMaterial({
-      uniforms: { map: { value: map } }, vertexShader: vert, vertexColors: true, side: DoubleSide,
-      fragmentShader: `uniform sampler2D map; varying vec2 vUv2; varying vec3 vN; varying vec3 vC; void main() { vec4 t = texture2D(map, vUv2); ${leaf ? 'if (t.a < 0.38) discard;' : ''} ${pass === 0 ? 'vec3 c = t.rgb; gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)), 1.0);' : `vec3 n = normalize(vN) ${leaf ? '' : '* (gl_FrontFacing ? 1.0 : -1.0)'}; gl_FragColor = vec4(n * 0.5 + 0.5, vC.g);`} }`,
+    const mk = (map: Texture | null, leaf: boolean, pass: number, tint?: [number, number, number]) => new ShaderMaterial({
+      uniforms: { map: { value: map }, uTint: { value: new Vector3(...(tint ?? [1, 1, 1])) } }, vertexShader: vert, vertexColors: true, side: DoubleSide,
+      fragmentShader: `uniform vec3 uTint; uniform sampler2D map; varying vec2 vUv2; varying vec3 vN; varying vec3 vC; void main() { vec4 t = texture2D(map, vUv2); ${leaf ? 'if (t.a < 0.38) discard;' : ''} ${pass === 0 ? `vec3 c = ${tint ? 'uTint * (0.16 + 3.2 * dot(t.rgb, vec3(0.3, 0.6, 0.1)))' : 't.rgb'}; gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)), 1.0);` : `vec3 n = normalize(vN) ${leaf ? '' : '* (gl_FrontFacing ? 1.0 : -1.0)'}; gl_FragColor = vec4(n * 0.5 + 0.5, vC.g);`} }`,
     });
     gl.autoClear = false;
     for (let pass = 0; pass < 2; pass++) {
       gl.setRenderTarget(rts[pass]); gl.setClearColor(pass === 0 ? 0x2c3a1c : 0x8080ff, 0); gl.clear();
       types.forEach((t, row) => {
         const scene = new Scene(), box = new Box3();
-        for (const p of t.lods[0]) { const m = p.material as MeshStandardMaterial; scene.add(new Mesh(p.geometry, mk(m.map, m.alphaTest > 0, pass))); box.union(p.geometry.boundingBox!); }
+        for (const p of t.lods[0]) { const m = p.material as MeshStandardMaterial; scene.add(new Mesh(p.geometry, mk(m.map, m.alphaTest > 0, pass, m.userData.tint))); box.union(p.geometry.boundingBox!); }
         const rad = Math.max(Math.abs(box.min.x), box.max.x, Math.abs(box.min.z), box.max.z) * 1.02, lo = Math.max(box.min.y, -0.5), height = (box.max.y - lo) * 1.01;
         this.boxes[row] = new Vector4(rad * 2, lo, height, 0);
         cam.left = -rad; cam.right = rad; cam.bottom = 0; cam.top = height; cam.near = 0.1; cam.far = rad * 4; cam.updateProjectionMatrix();

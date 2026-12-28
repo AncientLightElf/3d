@@ -53,6 +53,17 @@ Surf blend(Surf a, Surf b, float w) {
   float k = clamp((w * 2.0 - 1.0 + (b.h - a.h) * 0.9 * (1.0 - abs(w * 2.0 - 1.0))) * 2.2 * 0.5 + 0.5, 0.0, 1.0);
   return Surf(mix(a.alb, b.alb, k), mix(a.h, b.h, k), normalize(mix(a.n, b.n, k)), mix(a.rough, b.rough, k), mix(a.ao, b.ao, k));
 }
+void scorch(inout Surf s, vec3 p, out vec3 glow) {
+  vec2 dv = p.xz - uDelve.xy, dd = vec2(sin(uDelve.w), cos(uDelve.w)); float al = dot(dv, dd), rim = min(length(dv) - uDelveSize.x, max(abs(dv.x * dd.y - dv.y * dd.x) - uDelveSize.y, max(-al, al - uDelveSize.z))), hall = smoothstep(4.0, 0.0, rim) * smoothstep(uDelve.z + 9.0, uDelve.z + 5.0, p.y);
+  if (hall > 0.0) {
+    vec2 q = p.xz * 0.52; q.x += step(1.0, mod(q.y, 2.0)) * 0.5; vec2 f = abs(fract(q) - 0.5); float v = texture2D(uNoise, floor(q) * 0.137).r, w = texture2D(uNoise, p.xz * 0.11).g, seam = smoothstep(0.44, 0.49, max(f.x, f.y)) * s.n.y;
+    s.alb = mix(s.alb, vec3(0.115, 0.108, 0.104) * (0.45 + v * 0.7 + w * 0.5) * (1.0 - seam * 0.7), hall); s.rough = mix(s.rough, 0.62 + w * 0.3, hall);
+  }
+  float k = hellAt(p); glow = vec3(0.0); if (k <= 0.0) return;
+  vec4 a = texture2D(uNoise, p.xz * 0.021 + p.y * 0.01), b = texture2D(uNoise, p.xz * 0.083); float g = dot(s.alb, vec3(0.333)), ridge = 1.0 - abs(a.r + b.g * 0.35 - 0.67) * 9.0, low = smoothstep(uLava.w + 11.0, uLava.w + 0.5, p.y);
+  s.alb = mix(s.alb, vec3(0.030, 0.024, 0.023) * (0.45 + g * 7.0) + vec3(0.035, 0.008, 0.003) * smoothstep(0.55, 0.8, a.b), k); s.rough = mix(s.rough, 0.62 + 0.3 * b.r, k);
+  glow = k * vec3(3.4, 0.62, 0.07) * (pow(clamp(ridge, 0.0, 1.0), 3.0) * (0.15 + low) * (0.65 + 0.35 * sin(uTime * 0.7 + a.g * 20.0)) + low * low * 0.10);
+}
 Surf cliff(vec3 p, vec3 nW, float dist, float wet) {
   float fade = smoothstep(18.0, 110.0, dist);
   Surf far = rocky(p, nW, 2.0, 1.0 / 34.0, 1.25);
@@ -68,7 +79,7 @@ Surf cliff(vec3 p, vec3 nW, float dist, float wet) {
 `;
 
 const APPLY = /* glsl */ `
-  diffuseColor.rgb = sf.alb;
+  vec3 scorchGlow; scorch(sf, vWp, scorchGlow); diffuseColor.rgb = sf.alb;
 `;
 
 function patchSurface(mat: MeshStandardMaterial, tex: SurfaceTextures, key: string, main: string, vertex: string) {
@@ -81,6 +92,7 @@ function patchSurface(mat: MeshStandardMaterial, tex: SurfaceTextures, key: stri
         .replace('#include <map_fragment>', `float jd = length(vViewPosition); Surf sf;\n${main}\n${APPLY}`)
         .replace('#include <color_fragment>', '').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sf.rough;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(sf.n, 0.0)).xyz);')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += scorchGlow;')
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= sf.ao; reflectedLight.indirectSpecular *= sf.ao * sf.ao;');
     },
   });

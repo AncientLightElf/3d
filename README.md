@@ -4,7 +4,7 @@ Game dunia kultivasi 3D di browser: **Jade Spirit Valley**. TypeScript, Three.js
 
 ## Menjalankan secara lokal
 
-Butuh Node.js 22.12 atau lebih baru dan browser desktop dengan WebGL 2.
+Butuh Node.js 22.12 atau lebih baru dan browser dengan WebGL 2, di desktop maupun HP.
 
 ```bash
 git clone https://github.com/AncientLightElf/3d.git
@@ -30,7 +30,8 @@ Buka alamat yang muncul di terminal, biasanya `http://localhost:5173`.
 | `npm run preview` | Menjalankan hasil build |
 | `npm test` | Unit test |
 | `node tools/check/play.mjs <url>` | Tes gerak dan collision di Chromium headless; butuh Playwright dan server yang sedang berjalan |
-| `node tools/check/adventure.mjs <url> [story\|fight\|boss]` | Tes misi, tambang, terbang, jurus, dan bos |
+| `node tools/check/adventure.mjs <url> [story\|fight\|life\|lands\|boss]` | Tes misi, jurus, hidup bebas, habitat makhluk, dan bos |
+| `node tools/check/mobile.mjs <url>` | Tes kontrol sentuh, layar penuh, dan HP yang dipegang tegak |
 
 ## GitHub Pages
 
@@ -47,10 +48,20 @@ Setiap push ke `main` menjalankan test, build, lalu deploy lewat `.github/workfl
 | `V` | Naik atau turun dari pedang terbang |
 | `Shift` / `Ctrl` | Lari atau terbang cepat / jalan pelan atau turun saat terbang |
 | `Space` | Lompat; naik saat terbang |
-| `E` | Bicara; tahan untuk menambang |
+| `E` | Bicara, memancing, menanam, panen, masuk gerbang; tahan untuk menebang pohon dan menambang |
+| `T` / `X` | Jinakkan binatang yang sudah lemah / bongkar bangunan |
+| `I` / `K` / `N` | Tas / rakit / bangun |
+| `M` / `J` | Peta dan perjalanan cepat / daftar makhluk dengan peluang drop |
+| `L` / `O` | Sekte / keluarga dan sahabat binatang |
 | `C` / `B` | Meditasi / terobosan ranah |
 | `1` / `2` / `3` | Miko Pemanah / Pendekar Pedang / Fenwillow, Penyihir |
 | `H` / `Esc` | Sembunyikan HUD / menu |
+
+### Di HP
+
+Ketukan pertama membuka layar penuh dan mengunci posisi lanskap. Kalau HP dipegang tegak, tampilannya diputar otomatis. Di iPhone, Safari tidak mengizinkan layar penuh untuk halaman web: pilih **Bagikan → Tambahkan ke Layar Utama**, lalu buka dari ikonnya.
+
+Jempol kiri menggerakkan stik (dorong sampai tepi untuk lari), jempol kanan menggeser kamera, dan tombol serang bisa ditahan sambil digeser untuk membidik.
 
 Menu berisi kualitas grafis, waktu dalam hari, sensitivitas mouse, volume, dan bahasa suara karakter (Indonesia, Jepang, atau tanpa suara). Kalau game terasa berat, turunkan kualitas ke `medium` atau `low`.
 
@@ -61,12 +72,14 @@ Menu berisi kualitas grafis, waktu dalam hari, sensitivitas mouse, volume, dan b
 - Terbang bebas di atas pedang.
 - Kultivasi: meditasi, batu spiritual, terobosan, enam ranah dari Pengumpulan Qi sampai Dewa Sejati.
 - Tambang batu spiritual di barat laut titik awal.
-- Dua sekte: Pedang Langit (serangan +15%) dan Teratai Giok (pemulihan +30%).
-- Prajurit iblis dan tiga bos: Ksatria Wyrm, Krovath, dan Nyxarion di Celestial Peak.
-- Cerita sembilan misi. Kemajuan disimpan di browser (`localStorage`).
+- Delapan sekte dengan markas, tetua, dan keuntungan sendiri, antara lain Pedang Langit, Paviliun Pedang, Hehuan, Qingyun, Buddha Emas, Teratai Giok, dan Sekte Iblis. Bergabung cukup dengan bicara ke tetuanya.
+- Dua puluh dua jenis makhluk di habitatnya masing-masing: iblis di dunia lava, dwarf di gua tempaan, elf di rumah pohon Pohon Dunia, hiu di danau, buaya dan naga di rawa, dan lainnya. Tujuh di antaranya bos. Semua punya peluang drop.
+- Hidup bebas: menebang pohon, menambang, memancing, bertani, memasak, menempa, membangun rumah, menjinakkan binatang, dan menikahi beberapa pasangan.
+- Bersantai: duduk di kolam, gazebo, atau meja teh mempercepat pemulihan dan kultivasi.
+- Cerita utama sembilan misi, dilanjutkan dua belas misi dunia. Kemajuan disimpan di browser (`localStorage`).
 - Musik, efek suara, dan dialog Bahasa Indonesia atau Jepang dengan subtitle.
 
-Inventory dan multiplayer belum dibuat.
+Multiplayer belum dibuat.
 
 ## Struktur folder
 
@@ -78,13 +91,13 @@ src/
   combat/                jurus pemain, musuh, proyektil
   core/                  loader aset, input, preset kualitas, matematika
   fx/                    efek visual jurus
-  game/                  game loop, petualangan, dan penghubung antar sistem
-  npc/                   tetua sekte
+  game/                  game loop, petualangan, hidup bebas, penghuni wilayah
+  npc/                   tetua sekte dan pasangan
   physics/               collision Rapier yang dimuat di sekitar pemain
   player/                kontrol pemain, kamera, model karakter, kain dan rambut
-  progress/              ranah kultivasi, misi, save
+  progress/              ranah kultivasi, misi, barang, resep, save
   rendering/             langit, atmosfer, bayangan, post-processing
-  ui/                    HUD dan minimap
+  ui/                    HUD, panel, minimap, layar HP
   world/                 terrain, hutan, rumput, batu, air, bangunan, tambang, hewan, naga
 public/
   assets/models/         GLB

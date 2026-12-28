@@ -6,6 +6,9 @@ export interface WorldMeta {
   size: number; tiles: number; tileSize: number; tileRes: number; coarseRes: number; hMin: number; hMax: number;
   river: [number, number, number, number][]; falls: Fall[]; bridges: [number, number, number, number, number][];
   landmarks: Record<string, [number, number, number, number]>;
+  /** Centre x, z, radius and surface height of the demon realm's lava. */
+  lava: [number, number, number, number];
+  cave: { x: number; y: number; z: number; r: number; half: number; yaw: number; mouth: number; col: number; row: number; cols: number; rows: number; cell: number };
 }
 
 const DIR = 'world/jade-valley';
@@ -21,20 +24,22 @@ export class WorldData {
   private tiles = new Map<number, Uint16Array | null>();
   private water = new Float32Array(MASK * MASK).fill(NO_WATER);
   private scale: number;
+  /** Old hill surface above the carved cavern. */
+  readonly lid: Float32Array;
 
-  private constructor(private assets: Assets, readonly meta: WorldMeta, coarse: ArrayBuffer, masks: ImageData) {
+  private constructor(private assets: Assets, readonly meta: WorldMeta, coarse: ArrayBuffer, masks: ImageData, lid: ArrayBuffer) {
     this.half = meta.size / 2;
     this.scale = (meta.hMax - meta.hMin) / 65535;
-    this.coarse = new Uint16Array(coarse);
+    this.coarse = new Uint16Array(coarse); this.lid = Float32Array.from(new Uint16Array(lid), (v) => v * this.scale + meta.hMin);
     this.stampWater();
     this.buildSurface(masks);
   }
 
   static async load(assets: Assets): Promise<WorldData> {
-    const [meta, coarse, masks] = await Promise.all([
-      assets.track(assets.json<WorldMeta>(`${DIR}/meta.json`)), assets.track(assets.buffer(`${DIR}/coarse.bin`)), assets.track(assets.pixels(`${DIR}/masks.webp`)),
+    const [meta, coarse, masks, lid] = await Promise.all([
+      assets.track(assets.json<WorldMeta>(`${DIR}/meta.json`)), assets.track(assets.buffer(`${DIR}/coarse.bin`)), assets.track(assets.pixels(`${DIR}/masks.webp`)), assets.track(assets.buffer(`${DIR}/cave.bin`)),
     ]);
-    return new WorldData(assets, meta, coarse, masks);
+    return new WorldData(assets, meta, coarse, masks, lid);
   }
 
   tileKey(x: number, z: number) {
@@ -109,6 +114,15 @@ export class WorldData {
     for (const [x0, z0, x1, z1] of this.meta.bridges) for (const [a, b] of [[x0, z0], [x1, z1]]) if (Math.hypot(x - a, z - b) < 9) return 0;
     return 1;
   }
+
+  /** Metres inside the cavern's outline; negative outside. */
+  caveDepth(x: number, z: number): number {
+    const c = this.meta.cave, dx = x - c.x, dz = z - c.z, along = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), across = dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw);
+    return Math.max(c.r - Math.hypot(dx, dz), Math.min(c.half - Math.abs(across), along, c.mouth - along));
+  }
+
+  /** Depth of a point inside the demon realm, 0..1. */
+  hell(x: number, z: number): number { const [cx, cz, r] = this.meta.lava; return smoothstep(r + 90, r - 30, Math.hypot(x - cx, z - cz)); }
 
   /** River surface height, or -Infinity where there is no open water. */
   waterLevel(x: number, z: number): number { const w = this.water[this.cell(x, z)]; return w === NO_WATER ? -Infinity : w; }

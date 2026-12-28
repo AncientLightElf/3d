@@ -26,6 +26,8 @@ export class Player {
   frozen = false;
   sitting = false;
   invulnerable = 0;
+  /** Flight speed factor. */
+  haste = 1;
   private acting = 0;
   private hold = 0;
   private face: number | null = null;
@@ -105,7 +107,7 @@ export class Player {
 
   /** Standing on the spirit sword: W follows the camera, Space and Ctrl change height. */
   private fly(dt: number, input: Input, camYaw: number, camPitch: number, solid: boolean) {
-    const a = this.frozen ? { x: 0, y: 0 } : input.axis(), s = Math.sin(camYaw), c = Math.cos(camYaw), cp = Math.cos(camPitch), down = input.held.has('walk'), top = input.held.has('sprint') ? FLIGHT.fast : FLIGHT.cruise, k = this.acting > 0 ? 0.55 : 1;
+    const a = this.frozen ? { x: 0, y: 0 } : input.axis(), s = Math.sin(camYaw), c = Math.cos(camYaw), cp = Math.cos(camPitch), down = input.held.has('walk'), top = (input.held.has('sprint') ? FLIGHT.fast : FLIGHT.cruise) * this.haste, k = this.acting > 0 ? 0.55 : 1;
     const wx = (-s * cp * a.y + c * a.x) * top * k, wz = (-c * cp * a.y - s * a.x) * top * k, wy = (-Math.sin(camPitch - 0.16) * a.y) * top * k + ((input.held.has('jump') ? 1 : 0) - (down ? 1 : 0)) * FLIGHT.climb;
     this.velocity.set(damp(this.velocity.x, wx, 2.4, dt), damp(this.velocity.y, wy, 3, dt), damp(this.velocity.z, wz, 2.4, dt)); if (this.dash.t > 0) this.velocity.set(this.dash.x, this.dash.y, this.dash.z);
     const old = this.yaw, v = Math.hypot(this.velocity.x, this.velocity.z); if (this.face === null) this.yaw = dampAngle(this.yaw, v > 1 ? Math.atan2(this.velocity.x, this.velocity.z) : camYaw + Math.PI, v > 1 ? 5 : 2, dt);

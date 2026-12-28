@@ -59,7 +59,7 @@ export class Rocks {
     for (let gz = -H; gz < H; gz += STEP) for (let gx = -H; gx < H; gx += STEP) {
       const x = gx + r() * STEP, z = gz + r() * STEP, a = r(), b = r(), h = data.coarseHeight(x, z);
       if (h < -160 || !data.landmarkClear(x, z)) continue;
-      const [nx, ny, nz] = data.normal(x, z, 7); if (ny > 0.56 || a > 0.46) continue;
+      const [nx, ny, nz] = data.normal(x, z, 7); if (ny > 0.56 || a > 0.46 || data.caveDepth(x, z) > -14) continue;
       let blocked = false; for (const f of data.meta.falls) for (let i = 0; i < f.pts.length; i += 5) if (Math.hypot(f.pts[i][0] - x, f.pts[i][2] - z) < f.width * 0.6 + 14) { blocked = true; break; }
       if (blocked) continue;
       const yaw = Math.atan2(nx, nz) + (b - 0.5) * 0.7, s = 0.55 + b * 0.75; q.setFromAxisAngle(UP, yaw);

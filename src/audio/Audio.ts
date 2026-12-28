@@ -2,7 +2,7 @@ import type { Vector3 } from 'three';
 import { clamp, damp, rng } from '../core/math';
 
 export type VoiceLanguage = 'id' | 'ja' | 'off';
-export type Sfx = 'bow' | 'arrowHit' | 'slash' | 'heavySlash' | 'clang' | 'cast' | 'orb' | 'burst' | 'explosion' | 'ice' | 'thunder' | 'mine' | 'shatter' | 'pickup' | 'breakthrough' | 'dodge' | 'hurt' | 'growl' | 'roar' | 'slam' | 'dark' | 'gong' | 'ui' | 'mount' | 'chime' | 'denied' | 'step';
+export type Sfx = 'bow' | 'arrowHit' | 'slash' | 'heavySlash' | 'clang' | 'cast' | 'orb' | 'burst' | 'explosion' | 'ice' | 'thunder' | 'mine' | 'shatter' | 'pickup' | 'breakthrough' | 'dodge' | 'hurt' | 'growl' | 'roar' | 'slam' | 'dark' | 'gong' | 'ui' | 'mount' | 'chime' | 'denied' | 'step' | 'chop' | 'fell' | 'splash';
 export interface AudioSettings { music: number; sfx: number; voice: number; language: VoiceLanguage }
 
 const KEY = 'jade.audio', LANGS: readonly VoiceLanguage[] = ['id', 'ja', 'off'];
@@ -127,6 +127,9 @@ export class Audio {
       case 'ice': for (let i = 0; i < 8; i++) this.tone(o, t + i * 0.035 * v, 1800 + Math.random() * 3200, 1600 + Math.random() * 3000, 0.35, 0.07, 'sine', 0.002); this.hiss(o, t, 7000, 3500, 0.5, 0.25, 1.5); this.tone(o, t, 180, 80, 0.3, 0.3); break;
       case 'thunder': this.hiss(o, t, 6000, 400, 0.16, 1.1, 0.5, 0.001); this.hiss(o, t + 0.04, 900, 50, 1.8, 0.9, 0.4, 0.02, 'lowpass'); this.tone(o, t, 85, 30, 1.2, 0.7); break;
       case 'mine': for (const k of [1, 1.62, 2.76]) this.tone(o, t, 1480 * k * v, 1460 * k * v, 0.22, 0.15 / k, 'triangle', 0.001); this.hiss(o, t, 3800, 900, 0.09, 0.6); this.tone(o, t, 150, 70, 0.1, 0.4); break;
+      case 'chop': this.tone(o, t, 210 * v, 90, 0.10, 0.8, 'triangle', 0.001); this.hiss(o, t, 1700, 420, 0.10, 0.75, 0.9, 0.001); break;
+      case 'fell': for (let i = 0; i < 7; i++) this.hiss(o, t + Math.random() * 0.7, 2600, 500, 0.07, 0.5, 1.2, 0.001); this.tone(o, t + 1.15, 95, 32, 0.7, 1.1); this.hiss(o, t + 1.15, 1400, 120, 0.8, 0.8, 0.6, 0.004, 'lowpass'); break;
+      case 'splash': this.hiss(o, t, 900, 3200, 0.3, 0.5, 0.7, 0.02); this.tone(o, t, 420 * v, 170, 0.16, 0.25, 'sine'); break;
       case 'shatter': this.hiss(o, t, 6000, 1500, 0.4, 0.5, 0.8); for (let i = 0; i < 9; i++) this.tone(o, t + Math.random() * 0.3, 1500 + Math.random() * 3500, 1400, 0.25, 0.07, 'triangle', 0.001); break;
       case 'pickup': [0, 2, 4].forEach((s, i) => this.pluck(o, t + i * 0.07, note(s + 10), 0.3, 0.7, 0.9)); break;
       case 'chime': [5, 7, 10].forEach((s, i) => this.pluck(o, t + i * 0.11, note(s, 1), 0.3, 0.6, 1.6)); break;

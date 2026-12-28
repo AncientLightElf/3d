@@ -2,15 +2,14 @@ import type { AudioSettings, VoiceLanguage } from '../audio/Audio';
 import { QUALITY, type QualityName } from '../core/Quality';
 import { CHARACTERS, type CharacterId } from '../player/CharacterModel';
 import type { WorldData } from '../world/WorldData';
+import { PLACES } from '../world/places';
 import { Minimap } from './Minimap';
+import { canFull, isFull, stage, toggleFull } from './stage';
 
 export interface HudEvents {
   start(): void; resume(): void; character(id: CharacterId): void; quality(q: QualityName): void; time(h: number): void; flow(on: boolean): void; sensitivity(v: number): void;
   music(v: number): void; sfx(v: number): void; voice(v: number): void; language(l: VoiceLanguage): void;
 }
-const PLACES: Record<string, string> = {
-  pavilion: 'Cloudwatch Pavilion', tigerRidge: 'White Tiger Ridge', eastHall: 'Azure Terrace', eastTower: 'River Pagoda', eastCourt: 'Quiet Court', upperHall: 'Upper Hall', westPagoda: 'Sunrise Pagoda', westHall: 'West Cloister', westGate: 'Mist Gate', midPavilion: 'Riverbend Pavilion', northHall: 'Pine Hall', northTower: 'Eagle Tower', farPavilion: 'Falls Overlook', celestial: 'Celestial Peak', celestialGate: 'Celestial Gate', herbTerrace: 'Herb Terrace', wolfDen: 'Wolf Hollow', spiritSpring: 'Spirit Spring', islet: 'Jade Islet', mine: 'Spirit Stone Mine', demonCamp: 'Demon Camp',
-};
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export class Hud {
@@ -31,10 +30,11 @@ export class Hud {
     const t = $<HTMLInputElement>('time'); t.oninput = () => ev.time(Number(t.value)); $<HTMLInputElement>('flow').onchange = (e) => ev.flow((e.target as HTMLInputElement).checked);
     for (const k of ['music', 'sfx', 'voice'] as const) { const r = $<HTMLInputElement>(k); r.value = String(state.audio[k]); r.oninput = () => ev[k](Number(r.value)); }
     const langs = document.querySelectorAll<HTMLElement>('[data-language]'), mark = (l: string) => { for (const b of langs) b.setAttribute('aria-pressed', String(b.dataset.language === l)); }; mark(state.audio.language); for (const b of langs) b.onclick = () => { mark(b.dataset.language!); ev.language(b.dataset.language as VoiceLanguage); };
-    $('start').onclick = () => ev.start(); $('resume').onclick = () => ev.resume();
+    const full = $('full'); full.hidden = !canFull(); $('home-hint').hidden = canFull() || isFull() || !stage.touch; full.onclick = () => void toggleFull(); $('start').onclick = () => ev.start(); $('resume').onclick = () => ev.resume();
   }
 
   attach(data: WorldData) { this.map = new Minimap($<HTMLCanvasElement>('map'), data); }
+  get atlas() { return this.map?.map ?? null; }
   progress(r: number, label?: string) { $('bar').style.transform = `scaleX(${r})`; if (label) $('status').textContent = label; }
   mode(m: 'loading' | 'title' | 'play' | 'pause') { document.body.dataset.mode = m; if (m === 'title') $('start').focus(); }
   character(id: CharacterId) { for (const b of document.querySelectorAll<HTMLElement>('[data-character]')) b.setAttribute('aria-pressed', String(b.dataset.character === id)); }

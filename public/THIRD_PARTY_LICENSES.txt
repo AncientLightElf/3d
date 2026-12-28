@@ -46,6 +46,27 @@ Changes: triangle count reduced, textures recompressed, skeleton and animations 
     https://sketchfab.com/3d-models/the-savior-dark-fantasy-paladin-f6d775c421654b1eb4a4fdd8e7c85959
   shirayume.glb: "SHIRAYUME // The Ninefold Wraith" by Atahan3D
     https://sketchfab.com/3d-models/shirayume-the-ninefold-wraith-0499422e60064445a83ffd42c43516bc
+  dino.glb: "fantasy dino animation" by hino (Slava251114)
+    https://sketchfab.com/3d-models/fantasy-dino-animation-fb64e77e5db14c7a9d804edce6d36a53
+  boar.glb: "fantasy boar animation" by hino (Slava251114)
+    https://sketchfab.com/3d-models/fantasy-boar-animation-a9dd958971ea462fbaab621410c30748
+  rat.glb: "Black Rat ( Free download )" by Nestaeric
+    https://sketchfab.com/3d-models/black-rat-free-download-3db3acb4140d4de8bd62a171212bad9c
+  snake.glb: "Snake" by Vasian-Digital3D
+    https://sketchfab.com/3d-models/snake-fb3d63df2e404ee38621f30cf3da1f5d
+  wolf2.glb: "Midium poly Wolf animal 3D model free" by iRahulRajput (rt699448)
+    https://sketchfab.com/3d-models/midium-poly-wolf-animal-3d-model-free-fdf0a7577fbf4d91b12f820b81f375ec
+  ogre.glb: "Ogre" by VFVince
+    https://sketchfab.com/3d-models/ogre-73420632e2994912b7f8aac466722ef7
+
+Animal models from Sketchfab, Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+https://creativecommons.org/licenses/by-nc/4.0/
+Not for commercial use. Changes: triangle count reduced, textures recompressed, skeleton and animations added.
+
+  shark.glb: "Jaws - Stylized 3D Model" by AnimalMesh 3D
+    https://sketchfab.com/3d-models/jaws-stylized-3d-model-19947a1575874037a541944885346182
+  alligator, bear, buffalo, hyena, lioness, moose (.glb): "ULTIMATE ANIMAL PACK |100 ANIMALS | 50% OFF" by WildMesh 3D
+    https://sketchfab.com/3d-models/ultimate-animal-pack-100-animals-50-off-aaa579e037ee47c5b89df5d5f7a7e35a
 
 Voice lines generated with Supertonic 3 (Supertone Inc.): model under the OpenRAIL-M license, code under the MIT License,
 run through sherpa-onnx (Apache License 2.0).

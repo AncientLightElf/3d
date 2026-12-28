@@ -98,7 +98,7 @@ export class Grass {
     const px = this.window.image.data as Uint16Array, base = this.data.height(x, z), { data } = this, f = DataUtils.toHalfFloat;
     for (let j = 0; j < WIN; j++) for (let i = 0; i < WIN; i++) {
       const wx = x + i + 0.5 - WIN / 2, wz = z + j + 0.5 - WIN / 2, h = data.height(wx, wz), dx = data.height(wx + 1, wz) - data.height(wx - 1, wz), dz = data.height(wx, wz + 1) - data.height(wx, wz - 1), ny = 2 / Math.hypot(dx, 2, dz);
-      const open = smoothstep(0.80, 0.90, ny) * (1 - smoothstep(0.18, 0.5, data.path(wx, wz))) * (1 - smoothstep(0.35, 0.7, data.shore(wx, wz))) * (h < data.waterLevel(wx, wz) + 0.3 ? 0 : 1) * (1 - smoothstep(480, 600, h)), g = open * (1 - 0.72 * smoothstep(0.2, 0.7, data.forest(wx, wz))) * this.clear(wx, wz), o = (j * WIN + i) * 4;
+      const open = smoothstep(0.80, 0.90, ny) * (1 - smoothstep(0.18, 0.5, data.path(wx, wz))) * (1 - smoothstep(0.35, 0.7, data.shore(wx, wz))) * (h < data.waterLevel(wx, wz) + 0.3 ? 0 : 1) * (1 - smoothstep(480, 600, h)), g = open * (1 - 0.72 * smoothstep(0.2, 0.7, data.forest(wx, wz))) * this.clear(wx, wz) * (data.caveDepth(wx, wz) > -6 ? 0 : 1) * (1 - data.hell(wx, wz)), o = (j * WIN + i) * 4;
       px[o] = f(Math.max(-900, Math.min(900, h - base))); px[o + 1] = f(g); px[o + 2] = f(g * smoothstep(0.44, 0.62, fbm2(wx / 14, wz / 14, 3, 71))); px[o + 3] = f(1);
     }
     this.window.needsUpdate = true; c.set(x, z, WIN, base);

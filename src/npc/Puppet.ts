@@ -24,7 +24,7 @@ export class Puppet {
     this.springs = new SpringBones(scene, Object.fromEntries(Object.entries(CHAINS).filter(([k]) => chains.includes(k))), []);
   }
 
-  static async load(assets: Assets, name: string, chains: string[]): Promise<Puppet> { return new Puppet(clone((await assets.model(name)).scene), chains); }
+  static async load(assets: Assets, name: string, chains: string[]): Promise<Puppet> { return new Puppet(clone((await assets.creature(name)).scene), chains); }
 
   /** Rotates a bone from its rest pose; angles are around the model's x (right), y (up) and z (forward) axes. */
   pose(name: string, x: number, y: number, z: number) {
@@ -39,4 +39,5 @@ export class Puppet {
     this.springs.update(dt, wind.set(w.x * w.z * (0.6 + 0.4 * Math.sin(t * 0.9)), 0.3 * Math.sin(t * 1.7), w.y * w.z).addScaledVector(velocity, -0.1));
   }
   teleport() { this.springs.reset(); }
+  dispose() { for (const m of meshes(this.root)) { (m.material as MeshStandardMaterial).dispose(); (m as { skeleton?: { dispose(): void } }).skeleton?.dispose(); } }
 }

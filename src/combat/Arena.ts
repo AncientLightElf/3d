@@ -32,7 +32,7 @@ export class Arena {
   depth(x: number, z: number) { return this.data.waterLevel(x, z) - this.data.height(x, z); }
   /** Height a creature rests at: swimmers stay just under the surface, climbers on their deck. */
   level(f: Foe, x = f.position.x, z = f.position.z) {
-    const t = f.type, bed = this.data.height(x, z); if (!t.swim) return this.lands.floor(x, z, f.position.y); const top = this.data.waterLevel(x, z), sub = t.swim === 'fish' ? t.height * 0.72 : t.height * 0.5;
+    const t = f.type, bed = this.data.height(x, z); if (!t.swim || t.swim === 'wade') return this.lands.floor(x, z, f.position.y); const top = this.data.waterLevel(x, z), sub = t.swim === 'fish' ? t.height * 0.72 : t.height * 0.5;
     return Math.max(bed + (t.swim === 'fish' ? 0.15 : 0), Math.min(top - sub, t.swim === 'fish' && f.state === 'hunt' ? this.player.position.y + 0.3 : 1e9));
   }
   walkable(x: number, z: number, f?: Foe) {

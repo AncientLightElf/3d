@@ -34,6 +34,7 @@ export class Realm {
     camp('durnhelm', at('dwarfCave')); camp('dwarf', at('dwarfCave'), 5, 19); const c = data.meta.cave, along = (d: number) => new Vector3(c.x + Math.sin(c.yaw) * d, 0, c.z + Math.cos(c.yaw) * d); camp('rat', along(46), 4, 3);
     const seats = lands.decks.filter((d) => d.r > 5 && d.r0 === 0); camp('darkelf', at('worldTree'), seats.length + 2, 0, [...seats.map((d) => new Vector3(d.x + 4.6, d.y, d.z + 1.5)), lands.spots.get('treeRing')!.at, lands.spots.get('treeHigh')!.at]);
     camp('thragmor', at('ogreCamp')); camp('ogre', at('ogreCamp'), 4, 15); camp('morvessa', at('thornGrove')); camp('naga', at('nagaMarsh')); camp('dino', at('dinoValley'), 3, 20); camp('boar', at('boarHill'), 4, 17); camp('bear', at('bearWood'), 3, 19); camp('lioness', at('savanna', 14, -12), 3, 14); camp('hyena', at('savanna', -26, 16), 3, 9); camp('buffalo', at('savanna', 10, 26), 4, 11); camp('moose', at('mooseMeadow'), 4, 18); camp('wolf2', at('wolfPeak'), 5, 15);
+    camp('lizard', at('lizardGorge'), 4, 18); camp('godzilla', at('titanShore')); camp('ghidorah', at('stormPeak')); camp('kong', at('kongWood')); const trench = this.water(at('islet'), 150, 5.4, 1); if (trench.length) camp('tylosaurus', trench[0], 1, 0, trench);
     const deep = this.water(at('islet'), 150, 2.4, 8); if (deep.length) camp('shark', at('islet'), Math.min(4, deep.length), 0, deep); for (const [x, z] of [[90, 320], [120, 360], [130, -260]]) camp('alligator', new Vector3(x, 0, z), 2, 6);
   }
 

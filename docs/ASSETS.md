@@ -17,6 +17,11 @@ Semua file yang dibutuhkan sudah ada di repo. Tidak ada yang perlu diunduh untuk
 | `dino.glb` | Dinosaurus lembah | [fantasy dino animation](https://sketchfab.com/3d-models/fantasy-dino-animation-fb64e77e5db14c7a9d804edce6d36a53), hino (Slava251114) | CC BY 4.0 |
 | `boar.glb` | Babi hutan | [fantasy boar animation](https://sketchfab.com/3d-models/fantasy-boar-animation-a9dd958971ea462fbaab621410c30748), hino (Slava251114) | CC BY 4.0 |
 | `rat.glb` | Tikus gua | [Black Rat ( Free download )](https://sketchfab.com/3d-models/black-rat-free-download-3db3acb4140d4de8bd62a171212bad9c), Nestaeric | CC BY 4.0 |
+| `godzilla.glb` | Bos Godzilla | [Godzilla x Kong 2024 \| Godzilla](https://sketchfab.com/3d-models/godzilla-x-kong-2024-godzilla-80dca00b6806497a804ff65597168106), Capi | CC BY 4.0 dari pengunggah, lihat catatan |
+| `ghidorah.glb` | Bos Ghidorah | [Ghidorah - (Godzilla Minus Zero)](https://sketchfab.com/3d-models/ghidorah-godzilla-minus-zero-2e7e1e17849c4581a6428640f956f867), ARGoN | CC BY 4.0 dari pengunggah, lihat catatan |
+| `kong.glb` | Bos Kong | [Godzilla vs Kong 2021 \| King Kong](https://sketchfab.com/3d-models/godzilla-vs-kong-2021-king-kong-9bd14041565a491996e51b9d45e43a45), Capi | CC BY 4.0 dari pengunggah, lihat catatan |
+| `tylosaurus.glb` | Bos Tylosaurus | [Jurassic Park the Game - Tylosaurus](https://sketchfab.com/3d-models/jurassic-park-the-game-tylosaurus-4d14d346b29a46aeb4b3934ec51acb12), Ziggertron | CC BY 4.0 dari pengunggah, lihat catatan |
+| `lizard.glb` | Kadal Purba | [Dino Crisis 3 - Unknown Lizard](https://sketchfab.com/3d-models/dino-crisis-3-unknown-lizard-99edad81eafb4c8f8fd71154243a746b), Ziggertron | CC BY 4.0 dari pengunggah, lihat catatan |
 | `snake.glb` | Bos Naga Rawa | [Snake](https://sketchfab.com/3d-models/snake-fb3d63df2e404ee38621f30cf3da1f5d), Vasian-Digital3D | CC BY 4.0 |
 | `wolf2.glb` | Serigala puncak | [Midium poly Wolf animal 3D model free](https://sketchfab.com/3d-models/midium-poly-wolf-animal-3d-model-free-fdf0a7577fbf4d91b12f820b81f375ec), iRahulRajput (rt699448) | CC BY 4.0 |
 | `ogre.glb` | Ogre | [Ogre](https://sketchfab.com/3d-models/ogre-73420632e2994912b7f8aac466722ef7), VFVince | CC BY 4.0 |
@@ -48,7 +53,8 @@ Animasi karakter: retarget dari model Adventurer karya Quaternius (npm `@netforg
 
 - Hiu dan enam hewan paket WildMesh berlisensi **CC BY-NC 4.0**. Kalau game ini akan dijual, diberi iklan, atau dimonetisasi, ganti dulu ketujuh model itu.
 - `snake.glb` dan `shark.glb` diunggah ke Sketchfab dengan label CC, tetapi nama material dan judulnya memberi kesan berasal dari game atau film. Periksa lagi sebelum dipakai secara komersial.
-- Lima model waralaba yang juga dikirim (Tylosaurus Jurassic Park, Unknown Lizard Dino Crisis 3, Godzilla, Ghidorah, King Kong) sengaja tidak disertakan karena hak karakternya milik pihak lain.
+- `godzilla.glb`, `ghidorah.glb`, `kong.glb`, `tylosaurus.glb`, dan `lizard.glb` menampilkan karakter atau aset milik pemegang hak lain (film Godzilla dan Kong, Jurassic Park: The Game, Dino Crisis 3). Label CC BY 4.0 berasal dari pengunggah di Sketchfab dan tidak memberi izin atas karakternya. Disertakan atas permintaan pemilik proyek; pemegang hak bisa meminta penghapusan. Jangan dipakai secara komersial. Untuk mencabutnya, hapus kelima GLB beserta entri `FOES`, `DROPS`, `camp(...)`, dan misinya.
+- Bentuk dan tekstur kelimanya tidak diubah. Duri punggung Ghidorah dikembalikan ke tempatnya karena rusak di file ekspor. Animasi Godzilla, Ghidorah, dan Kong dibuat oleh `tools/assets/titan.mjs` di atas tulang bawaannya; Tylosaurus dan kadal memakai klip aslinya lewat `tools/assets/conform.mjs`.
 - Hewan dan humanoid baru diberi rig dan animasi oleh `tools/assets/rig_beast.py` dan `tools/assets/rig_cast.py`.
 
 ## Suara: `public/assets/voice/`

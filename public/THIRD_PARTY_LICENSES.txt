@@ -59,6 +59,21 @@ Changes: triangle count reduced, textures recompressed, skeleton and animations 
   ogre.glb: "Ogre" by VFVince
     https://sketchfab.com/3d-models/ogre-73420632e2994912b7f8aac466722ef7
 
+Fan and extracted models from Sketchfab, labelled CC BY 4.0 by their uploaders
+The characters and original assets belong to their respective rights holders. This project is not affiliated with or endorsed by them, and the label does not license the characters.
+Changes: triangle count reduced where needed, textures recompressed, clips added or renamed, displaced spikes of ghidorah.glb put back.
+
+  godzilla.glb: "Godzilla x Kong 2024 | Godzilla" by Capi
+    https://sketchfab.com/3d-models/godzilla-x-kong-2024-godzilla-80dca00b6806497a804ff65597168106
+  ghidorah.glb: "Ghidorah - [Godzilla Minus Zero]" by ARGoN
+    https://sketchfab.com/3d-models/ghidorah-godzilla-minus-zero-2e7e1e17849c4581a6428640f956f867
+  kong.glb: "Godzilla vs Kong 2021 | King Kong" by Capi
+    https://sketchfab.com/3d-models/godzilla-vs-kong-2021-king-kong-9bd14041565a491996e51b9d45e43a45
+  tylosaurus.glb: "Jurassic Park the Game - Tylosaurus" by Ziggertron
+    https://sketchfab.com/3d-models/jurassic-park-the-game-tylosaurus-4d14d346b29a46aeb4b3934ec51acb12
+  lizard.glb: "Dino Crisis 3 - Unknown Lizard" by Ziggertron
+    https://sketchfab.com/3d-models/dino-crisis-3-unknown-lizard-99edad81eafb4c8f8fd71154243a746b
+
 Animal models from Sketchfab, Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
 https://creativecommons.org/licenses/by-nc/4.0/
 Not for commercial use. Changes: triangle count reduced, textures recompressed, skeleton and animations added.

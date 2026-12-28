@@ -73,7 +73,7 @@ Menu berisi kualitas grafis, waktu dalam hari, sensitivitas mouse, volume, dan b
 - Kultivasi: meditasi, batu spiritual, terobosan, enam ranah dari Pengumpulan Qi sampai Dewa Sejati.
 - Tambang batu spiritual di barat laut titik awal.
 - Delapan sekte dengan markas, tetua, dan keuntungan sendiri, antara lain Pedang Langit, Paviliun Pedang, Hehuan, Qingyun, Buddha Emas, Teratai Giok, dan Sekte Iblis. Bergabung cukup dengan bicara ke tetuanya.
-- Dua puluh dua jenis makhluk di habitatnya masing-masing: iblis di dunia lava, dwarf di gua tempaan, elf di rumah pohon Pohon Dunia, hiu di danau, buaya dan naga di rawa, dan lainnya. Tujuh di antaranya bos. Semua punya peluang drop.
+- Dua puluh tujuh jenis makhluk di habitatnya masing-masing: iblis di dunia lava, dwarf di gua tempaan, elf di rumah pohon Pohon Dunia, hiu di danau, buaya dan naga di rawa, Tylosaurus di palung danau, Godzilla di tepi sungai, Ghidorah di Puncak Badai, Kong di rimba, dan lainnya. Sebelas di antaranya bos. Semua punya peluang drop.
 - Hidup bebas: menebang pohon, menambang, memancing, bertani, memasak, menempa, membangun rumah, menjinakkan binatang, dan menikahi beberapa pasangan.
 - Bersantai: duduk di kolam, gazebo, atau meja teh mempercepat pemulihan dan kultivasi.
 - Cerita utama sembilan misi, dilanjutkan dua belas misi dunia. Kemajuan disimpan di browser (`localStorage`).

@@ -87,6 +87,7 @@ def ao(h, cell):
 
 for x, z, r_ in ((cx, cz, 300), (gx + 20, gz + 40, 110), (-610, 380, 110), (880, -380, 110), (-367, -120, 110), (400, 385, 110)):
     c = M / m['size']; i0, i1, j0, j1 = (int(np.clip((v + 2048) * c, 0, M)) for v in (x - r_ - 60, x + r_ + 60, z - r_ - 60, z + r_ + 60)); A = ao(H[:-1:2, :-1:2][j0:j1, i0:i1], CELL * 2); p = 14; masks[j0 + p:j1 - p, i0 + p:i1 - p, 1] = A[p:-p, p:-p]
+for k, x, z, r_ in (('lizardGorge', 440, -1040, 32), ('titanShore', 0, -455, 30), ('stormPeak', -1004, 1120, 38), ('kongWood', -604, 608, 26)): m['landmarks'][k] = [x, round(float(H[round((z + 2048) / CELL), round((x + 2048) / CELL)]), 2), z, r_]
 if os.path.abspath(OUT) != os.path.abspath(SRC): shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 for j in range(T):
     for i in range(T): E[j * N:(j + 1) * N + 1, i * N:(i + 1) * N + 1].tofile(f'{OUT}/h_{i}_{j}.bin')

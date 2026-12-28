@@ -24,6 +24,10 @@ export const QUESTS: readonly Quest[] = [
   { title: 'Ratu kebun duri', text: 'Kalahkan Morvessa', on: 'kill:morvessa', need: 1, place: 'thornGrove', xp: 720, stones: 24 },
   { title: 'Menyeberang ke dunia iblis', text: 'Lewati gerbang di Demon Camp dan temui Patriark Sekte Iblis', on: 'talk:wyrm', need: 1, place: 'lavaHeart', xp: 700, stones: 24 },
   { title: 'Ikatan hati', text: 'Dekati seseorang dengan hadiah, lalu lamar dengan Cincin sumpah', on: 'marry', need: 1, place: '', xp: 600, stones: 20 },
+  { title: 'Bayangan di palung', text: 'Kalahkan Tylosaurus di danau Jade Islet', on: 'kill:tylosaurus', need: 1, place: 'islet', xp: 500, stones: 16 },
+  { title: 'Raja rimba', text: 'Kalahkan Kong di hutan selatan Pohon Dunia', on: 'kill:kong', need: 1, place: 'kongWood', xp: 1000, stones: 34 },
+  { title: 'Naga badai', text: 'Kalahkan Ghidorah di Puncak Badai', on: 'kill:ghidorah', need: 1, place: 'stormPeak', xp: 1100, stones: 38 },
+  { title: 'Raja para titan', text: 'Kalahkan Godzilla di Tepian Titan', on: 'kill:godzilla', need: 1, place: 'titanShore', xp: 1300, stones: 50 },
 ];
 /** Last chapter of the war against the demons. */
 export const FINALE = 8;

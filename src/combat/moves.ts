@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { Arena } from './Arena';
 import type { Foe, FoeKind, FoeType, Move } from './Foe';
 
-const RED = 0xff2a3c, EMBER = 0xff6a22, VIOLET = 0x9a4dff, TEAL = 0x2fd0a0, GOLD = 0xffb640, DUST = 0xd0a070, ROSE = 0xff3a7a, POISON = 0x8cf02a, f3 = new Vector3();
+const RED = 0xff2a3c, EMBER = 0xff6a22, VIOLET = 0x9a4dff, TEAL = 0x2fd0a0, GOLD = 0xffb640, DUST = 0xd0a070, ROSE = 0xff3a7a, POISON = 0x8cf02a, f3 = new Vector3(), UP = new Vector3(0, 1, 0);
 const front = (f: Foe, d: number, y = 0.1) => { f.facing(f3); return f.position.clone().addScaledVector(f3, d).setY(f.position.y + y); };
 const lead = (a: Arena, t: number) => a.player.position.clone().addScaledVector(a.player.velocity, t);
 /** Shows where a blow will land. */
@@ -15,10 +15,10 @@ const melee = (name: string, clip: string, speed: number, range: number, windup:
   hit: (f, a) => { slash(f, a, color, range * 0.95, tilt); a.audio.play('heavySlash', f.position, 0.7); a.smite(front(f, range * 0.5, 1), range * 0.62, damage); f.facing(f3); f.velocity.addScaledVector(f3, 5); },
 });
 
-const slam = (radius: number, damage: number, color: number): Move => ({
-  name: 'slam', clip: 'mine', speed: 0.75, range: radius + 3, windup: 0.86, total: 1.5, cooldown: 2.2, weight: 2,
-  start: (f, a) => { warn(a, front(f, 2.2), radius, 0.95); a.audio.play('growl', f.position, 1); },
-  hit: (f, a) => { const p = front(f, 2.2, 0.15); a.fx.spawn('ring', { at: p, scale: radius * 1.5, life: 0.8, color }); a.fx.spawn('blast', { at: p, scale: radius * 0.7, life: 0.8, color, core: 0xffd090, power: 1.6 }); a.fx.burst(p, 70, { color, speed: 12, life: 1, size: 0.2, gravity: 1, up: 1.4, radius: radius * 0.4 }); a.audio.play('slam', p); a.fx.shake = Math.min(1.4, a.fx.shake + 0.9); a.smite(p, radius, damage); },
+const slam = (radius: number, damage: number, color: number, windup = 0.86, ahead = 2.2): Move => ({
+  name: 'slam', clip: 'mine', speed: 0.75, range: radius + ahead + 0.8, windup, total: windup + 0.64, cooldown: 2.2, weight: 2,
+  start: (f, a) => { warn(a, front(f, ahead), radius, windup + 0.09); a.audio.play('growl', f.position, 1); },
+  hit: (f, a) => { const p = front(f, ahead, 0.15); a.fx.spawn('ring', { at: p, scale: radius * 1.5, life: 0.8, color }); a.fx.spawn('blast', { at: p, scale: radius * 0.7, life: 0.8, color, core: 0xffd090, power: 1.6 }); a.fx.burst(p, 70, { color, speed: 12, life: 1, size: 0.2, gravity: 1, up: 1.4, radius: radius * 0.4 }); a.audio.play('slam', p); a.fx.shake = Math.min(1.4, a.fx.shake + 0.9); a.smite(p, radius, damage); },
 });
 
 /** Burning pillars that chase the player's path. */
@@ -73,6 +73,34 @@ const eclipse = (damage: number): Move => ({
   hit: (f, a) => { const c = f.position.clone(); for (let w = 0; w < 3; w++) a.after(w * 0.55, () => { a.audio.play('explosion', c, 0.9); a.fx.shake = 1.1; a.fx.spawn('ring', { at: c.clone().setY(c.y + 0.3), scale: 9 + w * 5, life: 0.9, color: VIOLET, power: 3 }); const r0 = 2 + w * 5, d = Math.hypot(a.player.position.x - c.x, a.player.position.z - c.z); if (d < r0 + 5.2 && d > r0 - 2 && a.player.position.y < c.y + 1.4) a.hurtPlayer(damage, c); for (let i = 0; i < 12; i++) { const q = (i / 12) * 6.28, p = c.clone().add(new Vector3(Math.sin(q) * (r0 + 2.5), 0, Math.cos(q) * (r0 + 2.5))); p.y = a.ground(p.x, p.z); a.fx.spawn('pillar', { at: p.clone().setY(p.y + 4), scale: [0.8, 8, 0.8], life: 0.7, color: VIOLET }); } }); },
 });
 
+/** A solid shaft of light between two points. */
+const ray = (a: Arena, from: Vector3, to: Vector3, r: number, color: number, life: number) => { const d = to.clone().sub(from), L = d.length(), at = from.clone().lerp(to, 0.5), q = d.divideScalar(L); for (const k of [1, 0.45]) a.fx.spawn('pillar', { at, scale: [r * k, L, r * k], life, color: k < 1 ? 0xffffff : color, core: 0xffffff, power: 3 }).mesh.quaternion.setFromUnitVectors(UP, q); };
+/** A beam from the mouth that walks along the ground towards the player. */
+const breath = (reach: number, damage: number, color: number, mouth: [number, number], solid = false): Move => ({
+  name: 'breath', clip: 'cast', speed: 1, range: reach, windup: 1.25, total: 2.8, cooldown: 3.6, weight: 2.4,
+  start: (f, a) => { a.audio.play('dark', f.position, 1.4); for (let i = 0; i < 6; i++) a.after(0.2 + i * 0.16, () => { if (f.alive) a.fx.spawn('glow', { at: front(f, mouth[0], mouth[1]), scale: 1 + i * 0.6, life: 0.3, color, power: 2.4 }); }); warn(a, lead(a, 0.6), 2.6, 1.3, color); },
+  hit: (f, a) => {
+    const aim = lead(a, 0.3), near = front(f, f.type.radius + 4, 0), n = 16; a.audio.play('explosion', f.position, 1.2); a.fx.shake = Math.min(1.2, a.fx.shake + 0.6);
+    for (let i = 0; i < n; i++) a.after(i * 0.065, () => { if (!f.alive) return; const to = near.clone().lerp(aim, Math.min(1.35, (i / n) * 1.6)); to.y = a.ground(to.x, to.z) + 0.3; const from = front(f, mouth[0], mouth[1]); if (solid) ray(a, from, to, 1.1, color, 0.22); else a.fx.bolt(from, to, color, 3.4, 0.2); a.fx.spawn('glow', { at: from, scale: 3, life: 0.14, color, power: 2.6 }); a.fx.spawn('blast', { at: to, scale: 2.8, life: 0.6, color, core: 0xffffff, power: 2 }); a.fx.burst(to, 14, { color, speed: 9, life: 0.7, size: 0.18, up: 1.6 }); a.smite(to, 2.8, damage); });
+  },
+});
+/** Lightning called down around the player. */
+const storm = (n: number, damage: number, color: number, phase = 1): Move => ({
+  name: 'storm', clip: 'cast', speed: 1, range: 60, windup: 1.2, total: 2.6, cooldown: 3.6, weight: 2, phase,
+  start: (f, a) => { a.audio.play('roar', f.position, 1.2); },
+  hit: (_f, a) => { for (let i = 0; i < n; i++) a.after(i * 0.22, () => { const p = warn(a, lead(a, 0.55).add(new Vector3((Math.random() - 0.5) * Math.min(12, i * 1.6), 0, (Math.random() - 0.5) * Math.min(12, i * 1.6))), 2.4, 0.8, color); a.after(0.75, () => { a.fx.bolt(p.clone().add(new Vector3((Math.random() - 0.5) * 8, 34, (Math.random() - 0.5) * 8)), p, color, 2.4, 0.3); a.fx.spawn('blast', { at: p, scale: 2.4, life: 0.6, color, core: 0xffffff, power: 2 }); a.audio.play('burst', p, 1); a.smite(p, 2.4, damage); }); }); },
+});
+/** A roar whose ring throws back anyone standing on the ground nearby. */
+const roar = (radius: number, damage: number, color: number): Move => ({
+  name: 'roar', clip: 'cast', speed: 1, range: radius, windup: 1.3, total: 2.7, cooldown: 4, weight: 1.6,
+  start: (f, a) => { warn(a, f.position, radius, 1.4, color); a.audio.play('roar', f.position, 1.5); },
+  hit: (f, a) => { for (let i = 0; i < 3; i++) a.after(i * 0.28, () => { a.fx.spawn('ring', { at: f.position.clone().setY(f.position.y + 0.3), scale: radius * (0.7 + i * 0.25), life: 0.8, color, power: 2.4 }); a.audio.play('slam', f.position); a.fx.shake = Math.min(1.2, a.fx.shake + 0.5); }); a.smite(f.position.clone().setY(f.position.y + 0.5), radius, damage); },
+});
+const boulder = (n: number, damage: number): Move => ({
+  name: 'boulder', clip: 'mine', speed: 1, range: 42, windup: 1.18, total: 2.1, cooldown: 3, weight: 2,
+  hit: (f, a) => { for (let i = 0; i < n; i++) { const from = front(f, f.type.radius + 1, f.type.height * 0.85), to = lead(a, 0.9).add(new Vector3((Math.random() - 0.5) * i * 5, 0, (Math.random() - 0.5) * i * 5)), p = warn(a, to, 3, 1.1, DUST); a.shoot({ from, dir: p.clone().sub(from), speed: Math.max(18, from.distanceTo(p) / 0.9), damage, kind: 'orb', scale: 1.5, color: 0x8a7a66, core: 0x5c5148, power: 0.7, radius: 1.2, splash: 3, trail: 0.6, life: 3, hostile: true, sound: 'slam' }); } },
+});
+
 export const FOES: Record<FoeKind, FoeType> = {
   iblis: { kind: 'iblis', label: 'Iblis Darah', boss: false, hp: 90, power: 1, xp: 16, stones: 0, scale: 1, height: 1.95, radius: 0.55, walk: 1.5, run: 5.6, sight: 24, leash: 46, respawn: 70, hover: 0, habitat: 'Demon Camp, gerbang lembah, dan dunia iblis', moves: [melee('claw', 'slash', 1.15, 2.6, 0.3, 0.8, 9, RED, 0.5), melee('claw2', 'slash2', 1.15, 2.7, 0.32, 0.85, 10, RED, -0.5), { ...orbs(1, 8, EMBER, 'cast', 13, 0.35), weight: 0.8 }] },
   wyrm: { kind: 'wyrm', label: 'Ksatria Wyrm', boss: true, hp: 2000, power: 1.6, xp: 160, stones: 6, scale: 1.12, height: 2.3, radius: 0.75, walk: 1.7, run: 6.2, sight: 26, leash: 44, respawn: 300, hover: 0, habitat: 'Mist Gate dan dunia iblis', moves: [melee('cut', 'slash', 0.9, 4, 0.4, 1.05, 17, RED, 0.6), melee('cut2', 'slash3', 0.9, 4.2, 0.55, 1.25, 21, RED, 1.35), charge(13, 20, RED), swordfall(6, 16, RED), swordfall(12, 17, RED, 2)] },
@@ -97,4 +125,9 @@ export const FOES: Record<FoeKind, FoeType> = {
   wolf2: { kind: 'wolf2', label: 'Serigala Puncak', boss: false, hp: 130, power: 1.1, xp: 16, stones: 0, scale: 1.15, height: 1.2, radius: 0.65, walk: 1.5, run: 8.2, sight: 22, leash: 52, respawn: 70, hover: 0, tame: true, habitat: 'Puncak serigala', moves: [bite(2.6, 10), rush(9, 12)] },
   buffalo: { kind: 'buffalo', label: 'Kerbau Liar', boss: false, hp: 260, power: 1.2, xp: 20, stones: 0, scale: 1, height: 1.6, radius: 1, walk: 0.9, run: 6.8, sight: 16, leash: 50, respawn: 90, hover: 0, passive: true, tame: true, habitat: 'Padang savana', moves: [bite(3, 13), rush(11, 18)] },
   moose: { kind: 'moose', label: 'Rusa Raksasa', boss: false, hp: 230, power: 1.1, xp: 19, stones: 0, scale: 1, height: 2.2, radius: 0.95, walk: 1, run: 7, sight: 16, leash: 50, respawn: 90, hover: 0, passive: true, tame: true, habitat: 'Padang rusa di utara', moves: [bite(3.1, 13), rush(10, 16)] },
+  lizard: { kind: 'lizard', label: 'Kadal Purba', boss: false, hp: 390, power: 1.4, xp: 46, stones: 1, scale: 1, height: 1.2, radius: 1.1, walk: 1.5, run: 8.2, sight: 24, leash: 54, respawn: 100, hover: 0, habitat: 'Ngarai kadal di timur laut', moves: [bite(4.2, 20), rush(12, 22), { ...bite(9, 17), name: 'tongue', clip: 'mine', speed: 1.9, windup: 0.7, total: 1.4, cooldown: 2.2, weight: 1.6 }] },
+  tylosaurus: { kind: 'tylosaurus', label: 'Tylosaurus, Penguasa Danau', boss: true, hp: 4600, power: 2, xp: 360, stones: 12, scale: 1, height: 3.4, radius: 2.4, walk: 2.6, run: 8.6, sight: 34, leash: 90, respawn: 330, hover: 0, swim: 'fish', habitat: 'Palung terdalam danau Jade Islet', moves: [{ ...bite(7.5, 28), windup: 0.42, total: 1.3 }, { ...rush(18, 30), total: 1.5 }, { ...slam(6.5, 32, 0x6fd0ff, 0.95, 3), name: 'splash', clip: 'mine' }, { ...orbs(3, 22, 0x6fd0ff, 'slash', 15, 0.6), name: 'jet' }] },
+  godzilla: { kind: 'godzilla', label: 'Godzilla, Raja Para Titan', boss: true, hp: 28000, power: 2.8, xp: 950, stones: 40, scale: 1, height: 16, radius: 4.2, walk: 2.2, run: 6.6, sight: 48, leash: 80, respawn: 540, hover: 0, swim: 'wade', habitat: 'Tepian Titan di hulu sungai', moves: [{ ...melee('claw', 'slash', 1, 11, 0.7, 1.5, 30, ROSE, 0.5), weight: 2.6 }, slam(8, 40, DUST, 1.18, 6), { ...rush(20, 34), speed: 1, windup: 0.68, total: 1.7 }, breath(46, 30, 0xff5ac8, [8, 13.6], true), { ...pillars(10, 0.26, 2.4, 32, 0xff5ac8, 'cast', 2), windup: 1.2, total: 2.7 }] },
+  ghidorah: { kind: 'ghidorah', label: 'Ghidorah, Naga Badai', boss: true, hp: 22000, power: 2.7, xp: 860, stones: 36, scale: 1, height: 11, radius: 3.6, walk: 3, run: 8.4, sight: 50, leash: 84, respawn: 540, hover: 0, habitat: 'Puncak Badai di barat daya', moves: [{ ...bite(9, 30), speed: 1, windup: 0.7, total: 1.5 }, { ...rush(22, 32), speed: 1, windup: 0.75, total: 1.7 }, slam(9, 36, GOLD, 1.2, 3), breath(48, 28, GOLD, [7, 9]), storm(7, 28, GOLD), storm(14, 28, GOLD, 2)] },
+  kong: { kind: 'kong', label: 'Kong, Raja Rimba', boss: true, hp: 18000, power: 2.5, xp: 780, stones: 30, scale: 1, height: 10.6, radius: 2.8, walk: 2.2, run: 8.4, sight: 44, leash: 70, respawn: 500, hover: 0, habitat: 'Rimba Kong di selatan Pohon Dunia', moves: [{ ...melee('punch', 'slash', 1, 8.5, 0.7, 1.5, 28, DUST, 0.5), weight: 2.6 }, slam(7.5, 38, DUST, 1.18, 4.5), { ...rush(18, 32), speed: 1, windup: 0.68, total: 1.7 }, roar(13, 26, EMBER), boulder(1, 30), { ...boulder(3, 30), phase: 2, weight: 3 }] },
 };

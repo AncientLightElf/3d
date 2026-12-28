@@ -38,6 +38,7 @@ const NAMES: Record<CharacterId, string> = { maiden: 'Miko', swordsman: 'Pendeka
 /** Subtitles of bosses without recorded voices. */
 const CRIES: Record<string, string> = {
   durnhelm_taunt: 'Siapa yang berani menyentuh tungku leluhurku?', durnhelm_die: 'Apinya padam. Tempaanmu lebih keras.', thragmor_taunt: 'GRAAH! Daging segar masuk ke bentengku!', thragmor_die: 'Kau... kepala suku sekarang.', morvessa_taunt: 'Mawarku haus. Darahmu akan membuatnya mekar.', morvessa_die: 'Bahkan duri pun bisa layu.', naga_taunt: 'Sssss. Rawa ini punya penunggu.', naga_die: 'Air rawa kembali tenang.',
+  tylosaurus_taunt: 'Bayangan raksasa naik dari dasar danau.', tylosaurus_die: 'Danau kembali tenang.', godzilla_taunt: 'Punggungnya menyala. Bumi ikut bergetar.', godzilla_die: 'Raja para titan rebah di tepi sungai.', ghidorah_taunt: 'Langit retak. Petir turun bersamanya.', ghidorah_die: 'Badai mereda bersama jatuhnya sang naga.', kong_taunt: 'Ia memukul dadanya. Seluruh rimba terdiam.', kong_die: 'Raja rimba tumbang, burung-burung kembali bernyanyi.',
 };
 
 export interface Deps { scene: Scene; overlay: Scene; camera: PerspectiveCamera; gl: WebGLRenderer; assets: Assets; pipe: Pipeline; data: WorldData; physics: Physics; buildings: Buildings; mine: Mine; lands: Lands; forest: Forest; wood: Material; player: Player; input: Input; toast(s: string): void; /** The camera jumps along with the player. */ snap(): void; /** A menu or conversation opened or closed. */ menu(open: boolean): void; atlas(): HTMLCanvasElement | null; pause(): void; playing(): boolean }

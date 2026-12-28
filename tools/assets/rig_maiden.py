@@ -1,23 +1,16 @@
-"""Rigs a static, already posed character scan: joints are placed in the pose, parts are separated by geodesic distance and colour, and the shared clips are authored on top.
-usage: python rig_model.py <mesh.npz> <texture prefix> <adventurer.glb> <out.glb> <workdir> [rest|anims]"""
-import math, os, sys
-import bpy, numpy as np
-from mathutils import Matrix, Vector
-from PIL import Image
-from scipy.sparse import coo_matrix, csr_matrix
-from scipy.sparse.csgraph import dijkstra
-import bl, anim
-from clips import author
+"""Rigs the shrine maiden scan. The mesh and textures stay as supplied; only touching surfaces that move apart are separated.
+usage: python rig_maiden.py <mesh.npz> <texture prefix> <adventurer.glb> <out.glb> <workdir> [rest|preview|anims]"""
+import math
+import sys
+import numpy as np
+import scan
+from scan import chain, limb, poly_dist, seg, sm
+from mathutils import Matrix
 
-MESH, TEX, SRC, OUT, WORK = sys.argv[1:6]; MODE = sys.argv[6] if len(sys.argv) > 6 else 'anims'; os.makedirs(WORK, exist_ok=True)
+MESH, TEX, SRC, OUT, WORK = sys.argv[1:6]; MODE = sys.argv[6] if len(sys.argv) > 6 else 'anims'
 SCALE = 1.74; SHIFT = np.array([-.005, .075, .5])
-d = np.load(MESH); V0, F, UV = d['V'], d['F'], d['UV']; rgb = np.asarray(Image.open(TEX + '_color.png').convert('RGB').resize((2048, 2048)), float) / 255
+V0, F, UV, col, e = scan.load(MESH, TEX); X, Y, Z = V0.T; n = len(V0); lum = col.mean(1); sat = col.max(1) - col.min(1)
 T = lambda p: (np.asarray(p, float) + SHIFT) * SCALE
-sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-uc = np.clip(np.stack([(1 - UV[..., 1]) * 2048, UV[..., 0] * 2048], -1).astype(int), 0, 2047); fc = rgb[uc[..., 0], uc[..., 1]]
-n = len(V0); col = np.zeros((n, 3)); cnt = np.bincount(F.ravel(), minlength=n)[:, None]
-for k in range(3): np.add.at(col, F[:, k], fc[:, k])
-col /= cnt; X, Y, Z = V0.T; lum = col.mean(1); sat = col.max(1) - col.min(1)
 
 # joints in model units, measured on the posed mesh (character's left is +x, front is -y)
 J = {'hips': (.012, -.075, .075), 'spine': (.022, -.085, .150), 'chest': (.018, -.080, .235), 'neck': (0, -.040, .335), 'head': (.0, -.045, .375), 'top': (0, -.03, .49),
@@ -31,16 +24,6 @@ BOW = np.array([(.325, .497), (.306, .45), (.298, .405), (.299, .34), (.308, .28
 STRING = np.array([(.297, .405), (.232, .185), (.180, -.01), (.135, -.20), (.100, -.40)])
 
 
-def poly_dist(p, line):
-    best = np.full(len(p), 9.)
-    for a, b in zip(line[:-1], line[1:]): t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1); best = np.minimum(best, np.linalg.norm(p - a - t[:, None] * (b - a), axis=1))
-    return best
-
-
-def seg(p, a, b):
-    t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1); return np.linalg.norm(p - a - t[:, None] * (b - a), axis=1), t
-
-
 q = V0[:, [0, 2]]; plane = np.abs(Y + .068)
 skin = (col[:, 0] > .72) & (sat > .06) & (col[:, 0] - col[:, 2] > .06) & (col[:, 1] > .45)
 pale = (lum > .66) & (sat < .13)
@@ -48,14 +31,13 @@ bow = ((poly_dist(q, BOW) < .024) & (plane < .019) & ~pale) | ((poly_dist(q, STR
 dark = (lum < .36) & (sat < .13) & ~bow & (Z > -.30)
 
 # geodesic part labels; crossing from hair to cloth or skin, or on to the bow, is expensive
-e = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0); L = np.linalg.norm(V0[e[:, 0]] - V0[e[:, 1]], axis=1) + 1e-5
-W = L * np.where(dark[e[:, 0]] != dark[e[:, 1]], 30, 1) * np.where(bow[e[:, 0]] != bow[e[:, 1]], 100, 1); G = csr_matrix((np.r_[W, W], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n, n))
+cost = np.where(dark[e[:, 0]] != dark[e[:, 1]], 30, 1) * np.where(bow[e[:, 0]] != bow[e[:, 1]], 100, 1)
 near = lambda a, b, r, extra=True: np.where((seg(V0, J[a], J[b])[0] < r) & ~bow & extra)[0]
 PARTS = {'torso': np.r_[near('hips', 'spine', .075, ~dark), near('spine', 'chest', .07, ~dark), near('chest', 'neck', .06, ~dark & (np.abs(X) < .05))],
          'hair': np.where(dark & (Z > .40) & (np.abs(X) < .09))[0], 'face': np.where(~dark & (np.abs(X) < .03) & (Z > .365) & (Z < .43) & (Y < -.06))[0],
          'armL': np.r_[near('upperarm.L', 'forearm.L', .035, ~dark), near('forearm.L', 'hand.L', .035, ~dark), near('hand.L', 'tip.L', .03)], 'armR': np.r_[near('upperarm.R', 'forearm.R', .035, ~dark), near('forearm.R', 'hand.R', .035, ~dark), near('hand.R', 'tip.R', .03)],
          'legL': np.r_[near('thigh.L', 'shin.L', .05, ~dark & (Z < .0)), near('shin.L', 'foot.L', .045), near('foot.L', 'toet.L', .05)], 'legR': np.r_[near('thigh.R', 'shin.R', .055, ~dark & (Z < .0)), near('shin.R', 'foot.R', .045), near('foot.R', 'toet.R', .05)]}
-names = list(PARTS); D = np.stack([dijkstra(G, indices=PARTS[k], min_only=True) for k in names], 1); lab = np.array(names)[D.argmin(1)]
+lab = scan.label(V0, e, cost, PARTS)
 lab[dark & (Z > -.29) & (np.minimum(X, 0) + Y > -.35)] = 'hair'; lab[bow] = 'bow'; red = (col[:, 0] > .4) & (col[:, 1] < .35)
 skirt = np.isin(lab, ['torso', 'legL', 'legR']) & (Z > .002) & (Z < .165) & (np.hypot(X - .012, Y + .08) > .068 + .10 * np.clip(.15 - Z, 0, 1)) & ~skin
 lab[skirt] = 'skirt'; lab[np.isin(lab, ['legL', 'legR']) & (Z > .085)] = 'torso'
@@ -66,12 +48,7 @@ keep = ~(severed(F[:, 0], F[:, 1]) | severed(F[:, 1], F[:, 2]) | severed(F[:, 2]
 print({str(k): int((lab == k).sum()) for k in np.unique(lab)})
 
 # ------------------------------------------------------------------ skeleton
-PAR = {'clavicle': 'chest', 'upperarm': 'clavicle', 'forearm': 'upperarm', 'hand': 'forearm', 'fingers1': 'hand', 'fingers2': 'fingers1', 'thumb1': 'hand', 'thumb2': 'thumb1', 'thigh': 'hips', 'shin': 'thigh', 'foot': 'shin', 'toe': 'foot'}
-END = {'clavicle': 'upperarm', 'upperarm': 'forearm', 'forearm': 'hand', 'hand': 'fingers1', 'fingers1': 'fingers2', 'fingers2': 'tip', 'thumb1': 'thumb2', 'thumb2': 'thumbt', 'thigh': 'shin', 'shin': 'foot', 'foot': 'toe', 'toe': 'toet'}
-bones = [('root', None, None, None), ('hips', 'root', J['hips'], J['spine']), ('spine', 'hips', J['spine'], J['chest']), ('chest', 'spine', J['chest'], J['neck']), ('neck', 'chest', J['neck'], J['head']), ('head', 'neck', J['head'], J['top'])]
-for s in 'LR':
-    for b, p in PAR.items(): bones.append((f'{b}.{s}', p if p in ('chest', 'hips') else f'{p}.{s}', J[f'{b}.{s}'], J[f'{END[b]}.{s}']))
-CH = []
+bones = scan.skeleton(J); CH = []
 hair = (lab == 'hair'); front = hair & (Y < -.030) & (np.abs(X) < .085) & (Z > .10); backh = hair & ~front; HZ = np.linspace(.375, -.24, 6); COL = (-.21, -.12, -.03, .06)
 for k, x0 in enumerate(COL):
     pts = []
@@ -88,20 +65,6 @@ bones.append(('bow', 'hand.L', np.array([.262, -.068, .115]), np.array([.262, -.
 NAMES = [b[0] for b in bones]; ix = NAMES.index; w = np.zeros((n, len(bones)))
 
 
-def chain(tt, m):
-    c = np.clip(tt, 0, m - 1e-6) - .5; o = np.zeros((len(tt), m)); i = np.floor(c).astype(int); f = c - i
-    for k, g in ((0, 1 - f), (1, f)): o[np.arange(len(tt)), np.clip(i + k, 0, m - 1)] += g
-    return o
-
-
-def limb(mask, joints, blend):
-    """Hard nearest segment along a limb with soft hinges at the joints."""
-    p = V0[mask]; o = np.zeros((len(p), len(joints) - 1)); up_ = np.ones(len(p))
-    for k in range(len(joints) - 2):
-        a, b, c = (J[j] for j in joints[k:k + 3]); h = (b - a) / np.linalg.norm(b - a) + (c - b) / np.linalg.norm(c - b); h /= np.linalg.norm(h); s_ = sm(-blend[k], blend[k], (p - b) @ h); o[:, k] = up_ * (1 - s_); up_ = up_ * s_
-    o[:, -1] = up_; return o
-
-
 def put(mask, cols, val): w[np.ix_(np.where(mask)[0], [ix(c) for c in cols])] = val
 
 
@@ -109,11 +72,11 @@ m = np.isin(lab, ['torso', 'skirt']); z = Z[m]; a, b = sm(.125, .165, z), sm(.21
 c = np.where(m & (Z > .325) & (np.abs(X) < .05) & (Y > -.10))[0]; k = sm(.325, .355, Z[c]); w[c] *= (1 - k)[:, None]; w[c, ix('neck')] += k
 m = lab == 'face'; k = sm(.345, .372, Z[m]); put(m, ['neck', 'head'], np.stack([1 - k, k], 1)); w[(lab == 'face') & (Y < -.075)] = 0; w[(lab == 'face') & (Y < -.075), ix('head')] = 1
 for s in 'LR':
-    m = lab == f'arm{s}'; put(m, [f'{b}.{s}' for b in ('clavicle', 'upperarm', 'forearm', 'hand', 'fingers1', 'fingers2')], limb(m, [f'{b}.{s}' for b in ('clavicle', 'upperarm', 'forearm', 'hand', 'fingers1', 'fingers2', 'tip')], (.022, .030, .016, .010, .008)))
+    m = lab == f'arm{s}'; put(m, [f'{b}.{s}' for b in ('clavicle', 'upperarm', 'forearm', 'hand', 'fingers1', 'fingers2')], limb(V0[m], J, [f'{b}.{s}' for b in ('clavicle', 'upperarm', 'forearm', 'hand', 'fingers1', 'fingers2', 'tip')], (.022, .030, .016, .010, .008)))
     dt, _ = seg(V0, J[f'thumb1.{s}'], J[f'thumbt.{s}']); df = np.minimum(seg(V0, J[f'fingers1.{s}'], J[f'tip.{s}'])[0], 9); t_ = m & (dt < .011) & (dt < df); w[t_] = 0; w[t_, ix(f'thumb1.{s}')] = 1
     p = np.array(SLV[s]); df, tf = seg(V0, J[f'forearm.{s}'], J[f'hand.{s}']); below = J[f'forearm.{s}'][2] + (J[f'hand.{s}'][2] - J[f'forearm.{s}'][2]) * tf - Z
     k = m * ~skin * sm(.030, .085, below) * sm(.0, .25, tf + (Z < .05)); tt = np.interp(-Z, -p[:, 2], np.arange(4.)); sw = np.zeros_like(w); sw[:, [ix(f'drape{s}_{i}') for i in range(3)]] = chain(tt, 3); w = w * (1 - k[:, None]) + sw * k[:, None]
-    m = lab == f'leg{s}'; put(m, ['hips'] + [f'{b}.{s}' for b in ('thigh', 'shin', 'foot', 'toe')], np.c_[np.zeros(m.sum()), limb(m, [f'{b}.{s}' for b in ('thigh', 'shin', 'foot', 'toe', 'toet')], (.034, .020, .012))])
+    m = lab == f'leg{s}'; put(m, ['hips'] + [f'{b}.{s}' for b in ('thigh', 'shin', 'foot', 'toe')], np.c_[np.zeros(m.sum()), limb(V0[m], J, [f'{b}.{s}' for b in ('thigh', 'shin', 'foot', 'toe', 'toet')], (.034, .020, .012))])
     c = np.where(m)[0]; k = sm(-.005, .075, Z[c]); w[c] *= (1 - k)[:, None]; w[c, ix('hips')] += k
 m = lab == 'skirt'; a = np.arctan2(X + -.012, -(Y + .08)); g = ((a + np.pi) / (2 * np.pi) * SK - .5) % SK; i0 = np.floor(g).astype(int) % SK; f = g - np.floor(g); sb = chain(np.interp(-Z, [-.125, -.068, -.010], [0, 1, 2]), 2); k = sm(.135, .095, Z) * m; sw = np.zeros_like(w)
 for i in range(2):
@@ -130,31 +93,8 @@ w[front] = (hw * (1 - k[:, None]) + sw * k[:, None])[front]
 w[bow] = 0; w[bow, ix('bow')] = 1; w[w.sum(1) < 1e-6, ix('hips')] = 1
 
 # relax the weights over the surface without leaking between hair, cloth and bow
-same = (dark[e[:, 0]] == dark[e[:, 1]]) & ~severed(e[:, 0], e[:, 1]); es = e[same]; A = coo_matrix((np.ones(2 * len(es)), (np.r_[es[:, 0], es[:, 1]], np.r_[es[:, 1], es[:, 0]])), (n, n)).tocsr(); dg = np.maximum(np.asarray(A.sum(1)).ravel(), 1)[:, None]; hold = bow[:, None]
-for _ in range(7): w = np.where(hold, w, .5 * w + .5 * (A @ w) / dg)
-w /= w.sum(1, keepdims=True)
+w = scan.relax(w, e[(dark[e[:, 0]] == dark[e[:, 1]]) & ~severed(e[:, 0], e[:, 1])], bow)
 
-# ------------------------------------------------------------------ Blender
-bl.reset(); arm_d = bpy.data.armatures.new('Rig'); arm = bpy.data.objects.new('Maiden', arm_d); bpy.context.collection.objects.link(arm); bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='EDIT')
-for nm, p, a, b in bones:
-    eb = arm_d.edit_bones.new(nm); eb.head, eb.tail = ((0, 0, 0), (0, 0, .15)) if a is None else (T(a), T(b)); eb.parent = arm_d.edit_bones.get(p) if p else None
-bpy.ops.object.mode_set(mode='OBJECT'); objs = []; tex = {}
-for k, size in (('color', 2048), ('normal', 1024), ('orm', 1024)): tex[k] = f'{WORK}/{k}.png'; Image.open(f'{TEX}_{k}.png').convert('RGB').resize((size, size), Image.LANCZOS).save(tex[k])
-isb = bow[F].sum(1) >= 2
-for nm, fm in (('Body', ~isb), ('Bow', isb)):
-    f = F[fm]; u, inv = np.unique(f, return_inverse=True); o = bl.mesh(nm, T(V0[u]), inv.reshape(-1, 3), UV[fm].reshape(-1, 2), bl.material(nm.lower(), img=tex['color'], normal=tex['normal'], orm=tex['orm'], double=nm == 'Body')); o.parent = arm; md = o.modifiers.new('a', 'ARMATURE'); md.object = arm
-    ww = w[u]; id4 = np.argsort(-ww, 1)[:, :4]; t4 = np.take_along_axis(ww, id4, 1); t4 /= t4.sum(1, keepdims=True)
-    for b in np.unique(id4[t4 > .004]):
-        g = o.vertex_groups.new(name=NAMES[b])
-        for c in range(4):
-            for i in np.where((id4[:, c] == b) & (t4[:, c] > .004))[0]: g.add([int(i)], float(t4[i, c]), 'REPLACE')
-    objs.append(o)
-print('tris', len(F), 'bones', len(bones))
-if MODE == 'rest':
-    pal = np.random.default_rng(3).random((len(bones), 3)); cv = (w @ pal); q_ = bl.mesh('W', T(V0) + [1.3, 0, 0], F, None, bl.material('w', vcol=True), colors=np.c_[cv, np.ones(n)]); bl.render(f'{WORK}/rest.png', [(0, 4), (180, 4), (90, 4)], target=(.6, 0, .9), dist=5.2, size=(900, 860), samples=10); sys.exit()
-
-HDM = {'spine05': 'hips', 'upperleg01': 'thigh', 'lowerleg01': 'shin', 'foot': 'foot', 'toe2-2': 'toet'}
-HD = lambda name: T(J[HDM[name.split('.')[0]] + (name[-2:] if name[-2:] in ('.L', '.R') else '')])
 TILT = {'run': 38, 'swim': 80, 'fall': 25, 'jump': 25, 'walk': 14, 'roll': 60}
 
 
@@ -163,14 +103,5 @@ def hold_bow(clip, Wm, rest):
     h = Wm['chest'] @ rest['chest'].T; Wm['bow'] = np.array(Matrix.Rotation(math.atan2(h[1, 0], h[0, 0]), 3, 'Z') @ Matrix.Rotation(math.radians(TILT.get(clip, 6)), 3, 'X')) @ rest['bow']
 
 
-clips = author(arm, HD, SRC, hold_bow); print('clips', len(clips))
-if MODE == 'preview':
-    ims = []
-    for n_, f_, az in (('idle', 10, 20), ('idle', 10, 200), ('walk', 8, 60), ('walk', 24, 60), ('run', 5, 110), ('run', 14, 60), ('jump', 8, 30), ('fall', 6, 160), ('swim', 10, 110), ('tread', 6, 20)):
-        a = bpy.data.actions[n_]; arm.animation_data.action = a
-        if hasattr(arm.animation_data, 'action_slot') and a.slots: arm.animation_data.action_slot = a.slots[0]
-        bpy.context.scene.frame_set(f_); bl.render(f'{WORK}/a.png', [(az, 6)], target=(0, 0, .85), dist=4.8, size=(400, 520), samples=6); ims.append(Image.open(f'{WORK}/a.png').copy())
-    sheet = Image.new('RGB', (2000, 1040)); [sheet.paste(im, (i % 5 * 400, i // 5 * 520)) for i, im in enumerate(ims)]; sheet.save(f'{WORK}/anims.png')
-arm.animation_data.action = None
-for pb in arm.pose.bones: pb.matrix_basis = Matrix()
-bl.export(OUT, [arm] + objs, anim=True); print('size', os.path.getsize(OUT))
+isb = bow[F].sum(1) >= 2
+scan.build('Maiden', V0, F, UV, w, bones, T, J, {'Body': (~isb, True), 'Bow': (isb, False)}, TEX, SRC, OUT, WORK, MODE, hold_bow)

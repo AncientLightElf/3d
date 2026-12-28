@@ -1,4 +1,4 @@
-"""Decimates a single-mesh GLB for rig_model.py and extracts its PBR textures.
+"""Decimates a single-mesh GLB for the rig_*.py scripts and extracts its PBR textures.
 usage: python -I decimate.py <in.glb> <out prefix> <triangles> <degrees about the vertical axis>   (the result must face -Y)"""
 import json
 import struct

@@ -3,10 +3,8 @@ import { meshes, type Assets } from '../core/Assets';
 import { shared, worldMaterial } from '../rendering/shared';
 import { SpringBones, type Capsule, type ChainSettings } from './SpringBones';
 
-export type CharacterId = 'maiden' | 'cultivator' | 'kitsune' | 'scholar';
-export const CHARACTERS: { id: CharacterId; label: string }[] = [
-  { id: 'maiden', label: 'Miko Pemanah' }, { id: 'cultivator', label: 'Pendekar Pedang' }, { id: 'kitsune', label: 'Gadis Rubah' }, { id: 'scholar', label: 'Cendekiawan Batik' },
-];
+export type CharacterId = 'maiden' | 'swordsman';
+export const CHARACTERS: { id: CharacterId; label: string }[] = [{ id: 'maiden', label: 'Miko Pemanah' }, { id: 'swordsman', label: 'Pendekar Pedang' }];
 
 const CHAINS: Record<string, ChainSettings> = {
   skirt: { stiffness: 46, gravity: 7, drag: 0.13, wind: 1.1, radius: 0.012, limit: 0.62 }, hair: { stiffness: 40, gravity: 8, drag: 0.14, wind: 0.9, radius: 0.015, limit: 0.42 },
@@ -23,11 +21,10 @@ export class CharacterModel {
   private springs: SpringBones;
   private wind = new Vector3();
 
-  private constructor(scene: Object3D, clips: readonly import('three').AnimationClip[], sword: Object3D | null) {
+  private constructor(scene: Object3D, clips: readonly import('three').AnimationClip[]) {
     this.root.add(scene);
     const bone = (n: string) => scene.getObjectByName(n);
     for (const m of meshes(scene)) this.dress(m);
-    if (sword) { const s = bone('swordBack'); if (s) { for (const m of meshes(sword)) this.dress(m); s.add(sword); } }
     this.mixer = new AnimationMixer(scene);
     for (const c of clips) { const k = c.clone(); k.tracks = k.tracks.filter((t) => !SpringBones.owns(t.name.split('.')[0])); this.actions.set(c.name, this.mixer.clipAction(k)); }
     const caps: Capsule[] = [], cap = (a: string, b: string, r: number) => { const x = bone(a), y = bone(b); if (x && y) caps.push({ a: x, b: y, r }); };
@@ -37,19 +34,14 @@ export class CharacterModel {
   }
 
   static async load(assets: Assets, id: CharacterId): Promise<CharacterModel> {
-    const [g, s] = await Promise.all([assets.model(id), id === 'cultivator' ? assets.model('sword') : Promise.resolve(null)]);
-    return new CharacterModel(g.scene, g.animations, s?.scene ?? null);
+    const g = await assets.model(id);
+    return new CharacterModel(g.scene, g.animations);
   }
 
   private dress(m: Mesh) {
     m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
-    const src = m.material as MeshStandardMaterial, n = src.name, hair = /hair|brow|lash/.test(n), cloth = /robe|coat|mantle|inner|batik|slacks|trousers/.test(n);
-    src.envMapIntensity = 1;
-    if (/hair/.test(n)) { src.alphaTest = 0.36; src.alphaToCoverage = true; src.transparent = false; }
-    else if (/brow|lash/.test(n)) { src.transparent = false; src.alphaTest = 0.3; src.alphaToCoverage = true; }
-    if (/blade|gem/.test(n)) { src.emissive.setRGB(0.10, 0.45, 1.0); src.emissiveIntensity = n === 'gem' ? 5 : 1.5; }
-    if (/skin/.test(n)) src.roughness = 0.52;
-    m.material = worldMaterial(src, { key: `ch-${n}`, translucency: cloth ? 0.18 : hair ? 0.25 : /furTail|earFur/.test(n) ? 0.5 : 0 });
+    const src = m.material as MeshStandardMaterial; src.envMapIntensity = 1;
+    m.material = worldMaterial(src, { key: `ch-${src.name}` });
   }
 
   play(name: string, fade = 0.22, speed = 1, once = false) {

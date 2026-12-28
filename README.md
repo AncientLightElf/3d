@@ -43,7 +43,7 @@ Setiap push ke `main` menjalankan test, build, lalu deploy lewat `.github/workfl
 | Mouse | Arah kamera; scroll untuk zoom |
 | `Shift` / `Ctrl` | Lari cepat / berjalan |
 | `Space` | Lompat |
-| `1`–`4` | Ganti karakter |
+| `1` / `2` | Miko Pemanah / Pendekar Pedang |
 | `H` / `Esc` | Sembunyikan HUD / menu |
 
 Menu berisi kualitas grafis, waktu dalam hari, dan sensitivitas mouse. Kalau game terasa berat, turunkan kualitas ke `medium` atau `low`.

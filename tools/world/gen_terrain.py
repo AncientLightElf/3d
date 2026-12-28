@@ -397,7 +397,7 @@ json.dump({'size': SIZE, 'tiles': tiles, 'tileSize': SIZE / tiles, 'tileRes': tn
            'hMin': HMIN, 'hMax': HMAX,
            'river': [[round(float(v), 2) for v in (*river[i], level[i], width[i])] for i in range(0, 700, 4)],
            'falls': falls, 'bridges': bridges,
-           'landmarks': marks}, open(f'{OUT}/meta.json', 'w'))
+           'landmarks': {**marks, 'mine': [-154, 77.2, 610, 15], 'demonCamp': [-76, 69, 546, 18]}}, open(f'{OUT}/meta.json', 'w'))
 np.save(sys.argv[1] if len(sys.argv) > 1 else '/tmp/h.npy', H.astype('f4'))
 
 # preview

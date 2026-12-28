@@ -1,8 +1,8 @@
-export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sprint' | 'walk';
+export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sprint' | 'walk' | 'attack' | 'dodge' | 'use';
 
 const KEYS: Record<string, Action> = {
   KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', ControlLeft: 'walk',
+  Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', ControlLeft: 'walk', KeyE: 'use',
 };
 
 /** Keyboard, mouse (pointer lock with drag fallback) and touch. Movement is exposed as an analogue axis so more devices can be added. */
@@ -26,14 +26,22 @@ export class Input {
     }, o);
     addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) this.held.delete(a); }, o);
     addEventListener('blur', () => this.held.clear(), o);
-    el.addEventListener('mousedown', () => { if (!this.enabled) return; this.dragging = true; if (document.pointerLockElement !== el) void Promise.resolve(el.requestPointerLock()).catch(() => undefined); }, o);
-    addEventListener('mouseup', () => { this.dragging = false; }, o);
+    el.addEventListener('mousedown', (e) => {
+      if (!this.enabled) return;
+      const a: Action = e.button === 2 ? 'dodge' : 'attack'; if (e.button !== 1) this.press(a);
+      this.dragging = true; if (document.pointerLockElement !== el) void Promise.resolve(el.requestPointerLock()).catch(() => undefined);
+    }, o);
+    addEventListener('mouseup', (e) => { this.dragging = false; this.held.delete(e.button === 2 ? 'dodge' : 'attack'); }, o);
+    el.addEventListener('contextmenu', (e) => e.preventDefault(), o);
     addEventListener('mousemove', (e) => {
       if (this.enabled && (this.locked || this.dragging)) { this.lookX += e.movementX; this.lookY += e.movementY; }
     }, o);
     el.addEventListener('wheel', (e) => { if (this.enabled) this.zoom += Math.sign(e.deltaY); e.preventDefault(); }, { ...o, passive: false });
     if (matchMedia('(pointer: coarse)').matches) this.bindTouch(o);
   }
+
+  press(a: Action) { if (this.enabled) { this.held.add(a); this.pressed.add(a); } }
+  lift(a: Action) { this.held.delete(a); }
 
   get locked() { return document.pointerLockElement === this.el; }
 

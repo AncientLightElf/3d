@@ -9,8 +9,8 @@ import { statSync } from 'node:fs';
 const [src, dst, ...names] = process.argv.slice(2);
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
-const hero = new Set(['maiden', 'swordsman']);  // keep the supplied textures at full size
-const big = { tiger: 1024, arch: 512, flora: 512 };
+const hero = new Set(['maiden', 'swordsman', 'fenwillow', 'krovath', 'wyrm', 'nyxarion', 'paladin', 'shirayume']);  // keep the supplied textures at full size
+const big = { tiger: 1024, arch: 512, flora: 512, iblis: 512 };
 await Promise.all(names.map(async (n) => {
   const doc = await io.read(`${src}/${n}.glb`);
   const r = big[n] ?? 1024;

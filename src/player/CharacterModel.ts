@@ -1,16 +1,31 @@
 import { AnimationMixer, Group, LoopOnce, LoopRepeat, MeshStandardMaterial, Vector3, type AnimationAction, type Mesh, type Object3D } from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { meshes, type Assets } from '../core/Assets';
 import { shared, worldMaterial } from '../rendering/shared';
 import { SpringBones, type Capsule, type ChainSettings } from './SpringBones';
 
-export type CharacterId = 'maiden' | 'swordsman';
-export const CHARACTERS: { id: CharacterId; label: string }[] = [{ id: 'maiden', label: 'Miko Pemanah' }, { id: 'swordsman', label: 'Pendekar Pedang' }];
+export type CharacterId = 'maiden' | 'swordsman' | 'fenwillow';
+export const CHARACTERS: { id: CharacterId; label: string }[] = [{ id: 'maiden', label: 'Miko Pemanah' }, { id: 'swordsman', label: 'Pendekar Pedang' }, { id: 'fenwillow', label: 'Fenwillow, Penyihir' }];
 
-const CHAINS: Record<string, ChainSettings> = {
+export const CHAINS: Record<string, ChainSettings> = {
   skirt: { stiffness: 46, gravity: 7, drag: 0.13, wind: 1.1, radius: 0.012, limit: 0.62 }, hair: { stiffness: 40, gravity: 8, drag: 0.14, wind: 0.9, radius: 0.015, limit: 0.42 },
   drape: { stiffness: 9, gravity: 9, drag: 0.12, wind: 1.0, radius: 0.0, limit: 1.7 },
   lock: { stiffness: 60, gravity: 6, drag: 0.10, wind: 2.0, radius: 0.008, limit: 0.6 }, sleeve: { stiffness: 70, gravity: 6, drag: 0.12, wind: 1.4, radius: 0.0, limit: 0.5 }, tail: { stiffness: 52, gravity: 1.5, drag: 0.07, wind: 3.0, radius: 0.05, limit: 0.7 },
 };
+
+/** Lit material with a white hit flash and a burning dissolve, one instance per creature. */
+export function creatureMaterial(src: MeshStandardMaterial, flash: { value: number }, gone: { value: number }): MeshStandardMaterial {
+  return worldMaterial(src.clone(), {
+    key: `creature-${src.name}`, uniforms: { uFlash: flash, uGone: gone },
+    edit: (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlash, uGone; varying vec3 vRest;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          totalEmissiveRadiance += uFlash * uFlash * vec3(1.0, 0.45, 0.32) * (0.10 + 0.8 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0));
+          if (uGone > 0.0) { float gn = texture2D(uNoise, vRest.xy * 0.55).r * 0.6 + texture2D(uNoise, vRest.zy * 0.9 + vRest.x).g * 0.4 - uGone * 1.15 + 0.12; if (gn < 0.0) discard; totalEmissiveRadiance += smoothstep(0.09, 0.0, gn) * vec3(5.0, 0.9, 0.5); }`);
+    },
+  });
+}
 
 /** Skinned character with cross-faded clips and simulated cloth. */
 export class CharacterModel {
@@ -21,10 +36,13 @@ export class CharacterModel {
   private springs: SpringBones;
   private wind = new Vector3();
 
-  private constructor(scene: Object3D, clips: readonly import('three').AnimationClip[]) {
+  readonly flash = { value: 0 };
+  readonly gone = { value: 0 };
+
+  private constructor(private scene: Object3D, clips: readonly import('three').AnimationClip[], creature: boolean) {
     this.root.add(scene);
     const bone = (n: string) => scene.getObjectByName(n);
-    for (const m of meshes(scene)) this.dress(m);
+    for (const m of meshes(scene)) this.dress(m, creature);
     this.mixer = new AnimationMixer(scene);
     for (const c of clips) { const k = c.clone(); k.tracks = k.tracks.filter((t) => !SpringBones.owns(t.name.split('.')[0])); this.actions.set(c.name, this.mixer.clipAction(k)); }
     const caps: Capsule[] = [], cap = (a: string, b: string, r: number) => { const x = bone(a), y = bone(b); if (x && y) caps.push({ a: x, b: y, r }); };
@@ -35,14 +53,19 @@ export class CharacterModel {
 
   static async load(assets: Assets, id: CharacterId): Promise<CharacterModel> {
     const g = await assets.model(id);
-    return new CharacterModel(g.scene, g.animations);
+    return new CharacterModel(g.scene, g.animations, false);
   }
 
-  private dress(m: Mesh) {
+  /** An independent copy that can flash and dissolve. */
+  static async creature(assets: Assets, name: string): Promise<CharacterModel> { const g = await assets.model(name); return new CharacterModel(clone(g.scene), g.animations, true); }
+
+  bone(name: string) { return this.scene.getObjectByName(name); }
+
+  private dress(m: Mesh, creature: boolean) {
     m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
     const src = m.material as MeshStandardMaterial; src.envMapIntensity = 1;
     for (const t of [src.map, src.normalMap, src.roughnessMap, src.metalnessMap]) if (t) t.anisotropy = 8;
-    m.material = worldMaterial(src, { key: `ch-${src.name}` });
+    m.material = creature ? creatureMaterial(src, this.flash, this.gone) : worldMaterial(src, { key: `ch-${src.name}` });
   }
 
   play(name: string, fade = 0.22, speed = 1, once = false) {
@@ -52,6 +75,14 @@ export class CharacterModel {
     const prev = this.actions.get(this.current); this.current = name;
     a.reset(); a.setLoop(once ? LoopOnce : LoopRepeat, Infinity); a.clampWhenFinished = once; a.setEffectiveWeight(1).fadeIn(fade).play(); prev?.fadeOut(fade);
   }
+
+  /** Plays a clip from its start even when it is already running. */
+  act(name: string, speed = 1, fade = 0.09, loop = false) {
+    const a = this.actions.get(name); if (!a) return;
+    if (this.current === name) { a.time = 0; a.paused = false; a.timeScale = speed; a.play(); } else this.play(name, fade, speed, !loop);
+  }
+
+  length(name: string) { return this.actions.get(name)?.getClip().duration ?? 0; }
 
   update(dt: number, velocity: Vector3) {
     this.mixer.update(dt); this.root.updateMatrixWorld(true);

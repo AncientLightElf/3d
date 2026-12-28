@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Assets } from '../src/core/Assets';
+import { QUESTS } from '../src/progress/Quests';
 import { WorldData } from '../src/world/WorldData';
 
 const file = (p: string) => readFile(new URL(`../public/${p}`, import.meta.url));
@@ -14,6 +15,11 @@ const assets = {
 } as unknown as Assets;
 
 describe('Jade Spirit Valley terrain', () => {
+  it('has every place the story sends the player to', () => {
+    const npcs = ['', 'paladin', 'shirayume'];
+    for (const q of QUESTS) if (!npcs.includes(q.place)) expect(world.meta.landmarks[q.place], q.place).toBeDefined();
+    for (const k of ['mine', 'demonCamp']) { const [x, , z] = world.meta.landmarks[k]; expect(world.coarseHeight(x, z)).toBeGreaterThan(world.waterLevel(x, z)); }
+  });
   let world: WorldData;
   beforeAll(async () => { world = await WorldData.load(assets); }, 30000);
 

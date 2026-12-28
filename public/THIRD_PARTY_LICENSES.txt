@@ -29,3 +29,24 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Character models from Sketchfab, Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Changes: triangle count reduced, textures recompressed, skeleton and animations added.
+
+  fenwillow.glb: "FENWILLOW // The Meadowlight Wanderer" by 6 (Atahan3D)
+    https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275
+  krovath.glb, iblis.glb: "KROVATH // The Bloodhorn Tyrant" by Atahan3D
+    https://sketchfab.com/3d-models/krovath-the-bloodhorn-tyrant-cb688ce878fb43049c826d0fc18f2bcf
+  wyrm.glb: "DRAGON NEMESIS // The Infernal Wyrm" by Atahan3D
+    https://sketchfab.com/3d-models/dragon-nemesis-the-infernal-wyrm-e2d20f8953f244bdb9df97e1b5ae1f1c
+  nyxarion.glb: "NYXARION NEMESIS // The Violet Eclipse" by Atahan3D
+    https://sketchfab.com/3d-models/nyxarion-nemesis-the-violet-eclipse-e6c60be90b8c48b9b8d45b38aa71f9cf
+  paladin.glb: "THE SAVIOR // Dark Fantasy Paladin" by Atahan.Danaci
+    https://sketchfab.com/3d-models/the-savior-dark-fantasy-paladin-f6d775c421654b1eb4a4fdd8e7c85959
+  shirayume.glb: "SHIRAYUME // The Ninefold Wraith" by Atahan3D
+    https://sketchfab.com/3d-models/shirayume-the-ninefold-wraith-0499422e60064445a83ffd42c43516bc
+
+Voice lines generated with Supertonic 3 (Supertone Inc.): model under the OpenRAIL-M license, code under the MIT License,
+run through sherpa-onnx (Apache License 2.0).
+https://github.com/supertone-inc/supertonic   https://github.com/k2-fsa/sherpa-onnx

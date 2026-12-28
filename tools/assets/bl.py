@@ -58,7 +58,9 @@ def material(name, color=(1, 1, 1), rough=.6, metal=0, img=None, normal=None, or
     if orm:
         t = tex(orm, True); s = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(t.outputs['Color'], s.inputs['Color'])
         nt.links.new(s.outputs['Green'], b.inputs['Roughness']); nt.links.new(s.outputs['Blue'], b.inputs['Metallic'])
-    if emit:
+    if isinstance(emit, str):
+        t = tex(emit); nt.links.new(t.outputs['Color'], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 1
+    elif emit:
         b.inputs['Emission Color'].default_value = (*emit, 1); b.inputs['Emission Strength'].default_value = 1
     return m
 

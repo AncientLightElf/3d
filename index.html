@@ -11,10 +11,22 @@
 <body data-mode="loading">
   <canvas id="view" aria-label="Dunia 3D Jade Spirit Valley"></canvas>
 
-  <div class="hud" aria-hidden="true">
+  <div class="hud">
     <div class="compass"><div id="strip"></div></div>
     <div class="minimap"><canvas id="map" width="320" height="320"></canvas><p id="place">Jade Spirit Valley</p><p class="coords"><span id="coords"></span><span id="clock"></span></p></div>
-    <p class="keys"><kbd>WASD</kbd> jalan <kbd>Shift</kbd> lari cepat <kbd>Space</kbd> lompat <kbd>1</kbd> <kbd>2</kbd> karakter <kbd>H</kbd> HUD <kbd>Esc</kbd> menu</p>
+    <div id="quest"><h3 id="quest-title"></h3><p id="quest-text"></p><p id="quest-far"></p></div>
+    <div id="boss"><p id="boss-name"></p><div class="gauge"><i id="boss-hp"></i></div></div>
+    <div id="cross"></div>
+    <div id="float"></div>
+    <div id="announce"><p id="announce-big"></p><p id="announce-small"></p></div>
+    <div id="speech"><b id="speaker"></b><p id="line"></p></div>
+    <div class="dig"><i id="dig"></i></div>
+    <div id="prompt"><kbd id="prompt-key">E</kbd><span id="prompt-text"></span></div>
+    <div id="vitals"><p id="realm"></p><div class="gauge hp"><i id="hp"></i><span id="hp-text"></span></div><div class="gauge qi"><i id="qi"></i><span id="qi-text"></span></div><div class="gauge xp"><i id="xp"></i></div><p class="purse"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="#63e0c4" d="M8 0l4 5-4 11L4 5z"/></svg><span id="stones"></span><span id="sect"></span></p></div>
+    <div id="skills"></div>
+    <div class="touch"><button type="button" data-touch="attack" aria-label="Serang"></button><button type="button" data-touch="dodge" aria-label="Menghindar"></button><button type="button" data-touch="jump" aria-label="Lompat atau naik"></button><button type="button" data-touch="use" aria-label="Interaksi"></button></div>
+    <div id="wound"></div>
+    <div class="keys"><span><kbd>WASD</kbd></span>jalan<span><kbd>Klik</kbd></span>serang<span><kbd>Klik kanan</kbd></span>menghindar<span><kbd>V</kbd></span>terbang di pedang<span><kbd>E</kbd></span>bicara, menambang<span><kbd>H</kbd></span>sembunyikan HUD</div>
   </div>
   <p id="toast" role="status"></p>
 
@@ -33,7 +45,12 @@
     <label>Waktu <input id="time" type="range" min="0" max="23.9" step="0.1"></label>
     <label class="check"><input id="flow" type="checkbox" checked> Waktu berjalan</label>
     <label>Sensitivitas mouse <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.05"></label>
+    <label>Musik <input id="music" type="range" min="0" max="1" step="0.05"></label>
+    <label>Efek suara <input id="sfx" type="range" min="0" max="1" step="0.05"></label>
+    <label>Suara karakter <input id="voice" type="range" min="0" max="1" step="0.05"></label>
+    <div class="langs" role="group" aria-label="Bahasa suara karakter"><button type="button" data-language="id">Indonesia</button><button type="button" data-language="ja">Jepang</button><button type="button" data-language="off">Tanpa suara</button></div>
     <button id="resume" class="primary" type="button">Lanjutkan</button>
+    <dl class="controls"><dt><kbd>WASD</kbd></dt><dd>jalan</dd><dt><kbd>Shift</kbd></dt><dd>lari cepat, terbang cepat</dd><dt><kbd>Space</kbd></dt><dd>lompat, naik saat terbang</dd><dt><kbd>Ctrl</kbd></dt><dd>jalan pelan, turun saat terbang</dd><dt><kbd>Klik</kbd></dt><dd>serang</dd><dt><kbd>Klik kanan</kbd></dt><dd>menghindar</dd><dt><kbd>Q</kbd> <kbd>R</kbd> <kbd>F</kbd></dt><dd>jurus, F pamungkas</dd><dt><kbd>V</kbd></dt><dd>terbang di pedang</dd><dt><kbd>E</kbd></dt><dd>bicara, tahan untuk menambang</dd><dt><kbd>C</kbd></dt><dd>meditasi</dd><dt><kbd>B</kbd></dt><dd>terobosan ranah</dd><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>ganti karakter</dd><dt><kbd>H</kbd></dt><dd>sembunyikan HUD</dd></dl>
   </section>
   <script type="module" src="/src/main.ts"></script>
 </body>

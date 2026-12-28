@@ -1,0 +1,70 @@
+import { Vector3 } from 'three';
+import type { Arena } from './Arena';
+import type { Foe, FoeKind, FoeType, Move } from './Foe';
+
+const RED = 0xff2a3c, EMBER = 0xff6a22, VIOLET = 0x9a4dff, f3 = new Vector3();
+const front = (f: Foe, d: number, y = 0.1) => { f.facing(f3); return f.position.clone().addScaledVector(f3, d).setY(f.position.y + y); };
+const lead = (a: Arena, t: number) => a.player.position.clone().addScaledVector(a.player.velocity, t);
+/** Shows where a blow will land. */
+const warn = (a: Arena, at: Vector3, r: number, life: number, color = RED) => { const p = at.clone(); p.y = a.ground(p.x, p.z) + 0.12; a.fx.spawn('circle', { at: p, scale: r, life, color, core: 0xffc0a0, power: 1.8 }); return p; };
+const muzzle = (f: Foe, a: Arena) => { const from = f.chest(new Vector3()), aim = a.player.position.clone(); aim.y += 1; f.facing(f3); from.addScaledVector(f3, f.type.radius + 0.3); return { from, dir: aim.sub(from).normalize() }; };
+const slash = (f: Foe, a: Arena, color: number, scale: number, tilt: number, y = 1.2) => { const s = a.fx.spawn('slash', { at: f.position.clone().setY(f.position.y + y * f.type.scale), scale, life: 0.34, color, power: 2.4 }); s.mesh.rotation.set(0, f.yaw, tilt, 'YXZ'); };
+
+const melee = (name: string, clip: string, speed: number, range: number, windup: number, total: number, damage: number, color: number, tilt: number, weight = 3): Move => ({
+  name, clip, speed, range, windup, total, cooldown: 1.0, weight,
+  hit: (f, a) => { slash(f, a, color, range * 0.95, tilt); a.audio.play('heavySlash', f.position, 0.7); a.smite(front(f, range * 0.5, 1), range * 0.62, damage); f.facing(f3); f.velocity.addScaledVector(f3, 5); },
+});
+
+const slam = (radius: number, damage: number, color: number): Move => ({
+  name: 'slam', clip: 'mine', speed: 0.75, range: radius + 3, windup: 0.86, total: 1.5, cooldown: 2.2, weight: 2,
+  start: (f, a) => { warn(a, front(f, 2.2), radius, 0.95); a.audio.play('growl', f.position, 1); },
+  hit: (f, a) => { const p = front(f, 2.2, 0.15); a.fx.spawn('ring', { at: p, scale: radius * 1.5, life: 0.8, color }); a.fx.spawn('blast', { at: p, scale: radius * 0.7, life: 0.8, color, core: 0xffd090, power: 1.6 }); a.fx.burst(p, 70, { color, speed: 12, life: 1, size: 0.2, gravity: 1, up: 1.4, radius: radius * 0.4 }); a.audio.play('slam', p); a.fx.shake = Math.min(1.4, a.fx.shake + 0.9); a.smite(p, radius, damage); },
+});
+
+/** Burning pillars that chase the player's path. */
+const pillars = (n: number, gap: number, r: number, damage: number, color: number, clip: string, phase = 1): Move => ({
+  name: 'pillars', clip, speed: 0.9, range: 34, windup: 0.8, total: 1.7, cooldown: 3.4, weight: 2, phase,
+  start: (f, a) => { a.audio.play('dark', f.position, 1.2); a.fx.spawn('circle', { at: f.position.clone().setY(f.position.y + 0.12), scale: 3 * f.type.scale, life: 1.6, color, power: 1.8 }); },
+  hit: (_f, a) => { for (let i = 0; i < n; i++) a.after(i * gap, () => { const p = warn(a, lead(a, 0.5).add(new Vector3((Math.random() - 0.5) * i * 0.8, 0, (Math.random() - 0.5) * i * 0.8)), r, 0.85, color); a.after(0.75, () => { a.fx.spawn('pillar', { at: p.clone().setY(p.y + 5), scale: [r * 0.8, 10, r * 0.8], life: 0.8, color, power: 2.6 }); a.fx.burst(p, 36, { color, speed: 9, life: 0.9, size: 0.17, up: 2 }); a.audio.play('burst', p, 0.9); a.smite(p, r, damage); }); }); },
+});
+
+const orbs = (n: number, damage: number, color: number, clip: string, speed: number, scale: number): Move => ({
+  name: 'orbs', clip, speed: 1, range: 36, windup: 0.55, total: 1.3, cooldown: 2.4, weight: 2,
+  hit: (f, a) => { const { from, dir } = muzzle(f, a); a.audio.play('dark', from); for (let i = 0; i < n; i++) { const s = n > 1 ? (i / (n - 1) - 0.5) * 1.5 : 0, d = dir.clone().applyAxisAngle(new Vector3(0, 1, 0), s); d.y += 0.12 + Math.random() * 0.1; a.shoot({ from: from.clone(), dir: d, speed, damage, kind: 'orb', scale, color, power: 1.8, radius: scale, home: 'player', steer: n > 1 ? 2.1 : 1.5, life: 4, trail: scale * 1.6, hostile: true, sound: 'burst' }); } },
+});
+
+const charge = (distance: number, damage: number, color: number): Move => ({
+  name: 'charge', clip: 'thrust', speed: 0.55, range: distance, windup: 0.5, total: 1.2, cooldown: 2.6, weight: 2,
+  start: (f, a) => { a.audio.play('growl', f.position); for (let i = 1; i <= 4; i++) warn(a, front(f, (distance * i) / 4.4), 1.3, 0.55, color); },
+  hit: (f, a) => { f.facing(f3); f.velocity.set(f3.x * distance * 2.6, 0, f3.z * distance * 2.6); a.audio.play('heavySlash', f.position); for (let i = 0; i < 6; i++) a.after(i * 0.07, () => { a.fx.burst(f.chest(new Vector3()), 12, { color, speed: 4, life: 0.6, size: 0.16 }); a.smite(f.position.clone().setY(f.position.y + 1), f.type.radius + 1.2, damage); }); },
+});
+
+/** Swords fall in a ring around the player. */
+const swordfall = (n: number, damage: number, color: number, phase = 1): Move => ({
+  name: 'swordfall', clip: 'skyward', speed: 1, range: 40, windup: 0.95, total: 1.7, cooldown: 4, weight: 2, phase,
+  start: (f, a) => { a.audio.play('dark', f.position, 1.2); a.fx.spawn('circle', { at: f.position.clone().setY(f.position.y + 6 * f.type.scale), scale: 5, life: 2.6, color, power: 1.6 }); },
+  hit: (_f, a) => { for (let i = 0; i < n; i++) a.after(i * 0.13, () => { const g = lead(a, 0.55).add(new Vector3((Math.random() - 0.5) * 7, 0, (Math.random() - 0.5) * 7)), p = warn(a, g, 1.3, 0.75, color), from = p.clone().add(new Vector3((Math.random() - 0.5) * 5, 17, (Math.random() - 0.5) * 5)); a.shoot({ from, dir: p.clone().sub(from), speed: 30, damage, kind: 'sword', scale: 2.4, color, radius: 0.6, splash: 1.5, trail: 0.4, hostile: true, delay: 0.15, sound: 'clang' }); }); },
+});
+
+/** Three rotating scythe crescents, then the boss reappears beside the player. */
+const crescent = (damage: number): Move => ({
+  name: 'sweep', range: 22, windup: 0.62, total: 1.35, cooldown: 1.8, weight: 4,
+  hit: (f, a) => { a.audio.play('heavySlash', f.position, 1.2); slash(f, a, VIOLET, 6, 0.35, 0.55); a.smite(front(f, 2.6, 1), 4.2, damage * 1.2); const { from, dir } = muzzle(f, a); for (const s of [-0.42, 0, 0.42]) a.shoot({ from: from.clone(), dir: dir.clone().applyAxisAngle(new Vector3(0, 1, 0), s), speed: 19, damage, kind: 'slash', scale: 2.4, color: VIOLET, core: 0xffc8ff, radius: 1.3, life: 1.6, hostile: true, power: 2.6, sound: 'burst' }); },
+});
+const blink = (damage: number): Move => ({
+  name: 'blink', range: 60, windup: 0.7, total: 1.5, cooldown: 2, weight: 2,
+  start: (f, a) => { a.audio.play('dark', f.position, 1.3); a.fx.spawn('blast', { at: f.chest(new Vector3()), scale: 3, life: 0.6, color: VIOLET }); a.after(0.25, () => { if (!f.alive) return; const p = a.player.position, q = Math.random() * 6.28; for (let i = 0; i < 8; i++) { const x = p.x + Math.sin(q + i) * 4.2, z = p.z + Math.cos(q + i) * 4.2; if (a.walkable(x, z) && Math.hypot(x - f.home.x, z - f.home.z) < f.type.leash) { f.warp(x, z, a); f.yaw = Math.atan2(p.x - x, p.z - z); break; } } a.fx.spawn('blast', { at: f.chest(new Vector3()), scale: 3, life: 0.6, color: VIOLET }); }); },
+  hit: (f, a) => { slash(f, a, VIOLET, 5.4, -0.3, 0.5); a.audio.play('heavySlash', f.position, 1.2); a.smite(front(f, 2.2, 1), 4, damage); },
+});
+const eclipse = (damage: number): Move => ({
+  name: 'eclipse', range: 60, windup: 1.6, total: 3.4, cooldown: 6, weight: 3, phase: 2,
+  start: (f, a) => { warn(a, f.position, 15, 2.4, VIOLET); a.audio.play('gong', f.position, 1.4); a.fx.spawn('orb', { at: f.position.clone().setY(f.position.y + 9), scale: 0.4, life: 3.2, color: VIOLET, core: 0x14001e, power: 2.6, tick: (x) => x.mesh.scale.setScalar(Math.min(3.6, 0.4 + x.age * 2)) }); },
+  hit: (f, a) => { const c = f.position.clone(); for (let w = 0; w < 3; w++) a.after(w * 0.55, () => { a.audio.play('explosion', c, 0.9); a.fx.shake = 1.1; a.fx.spawn('ring', { at: c.clone().setY(c.y + 0.3), scale: 9 + w * 5, life: 0.9, color: VIOLET, power: 3 }); const r0 = 2 + w * 5, d = Math.hypot(a.player.position.x - c.x, a.player.position.z - c.z); if (d < r0 + 5.2 && d > r0 - 2 && a.player.position.y < c.y + 1.4) a.hurtPlayer(damage, c); for (let i = 0; i < 12; i++) { const q = (i / 12) * 6.28, p = c.clone().add(new Vector3(Math.sin(q) * (r0 + 2.5), 0, Math.cos(q) * (r0 + 2.5))); p.y = a.ground(p.x, p.z); a.fx.spawn('pillar', { at: p.clone().setY(p.y + 4), scale: [0.8, 8, 0.8], life: 0.7, color: VIOLET }); } }); },
+});
+
+export const FOES: Record<FoeKind, FoeType> = {
+  iblis: { kind: 'iblis', label: 'Iblis Darah', boss: false, hp: 90, power: 1, xp: 16, stones: 0, scale: 1, height: 1.95, radius: 0.55, walk: 1.5, run: 5.6, sight: 24, leash: 46, respawn: 70, hover: 0, moves: [melee('claw', 'slash', 1.15, 2.6, 0.3, 0.8, 9, RED, 0.5), melee('claw2', 'slash2', 1.15, 2.7, 0.32, 0.85, 10, RED, -0.5), { ...orbs(1, 8, EMBER, 'cast', 13, 0.35), weight: 0.8 }] },
+  wyrm: { kind: 'wyrm', label: 'Ksatria Wyrm', boss: true, hp: 2000, power: 1.6, xp: 160, stones: 6, scale: 1.12, height: 2.3, radius: 0.75, walk: 1.7, run: 6.2, sight: 26, leash: 44, respawn: 300, hover: 0, moves: [melee('cut', 'slash', 0.9, 4, 0.4, 1.05, 17, RED, 0.6), melee('cut2', 'slash3', 0.9, 4.2, 0.55, 1.25, 21, RED, 1.35), charge(13, 20, RED), swordfall(6, 16, RED), swordfall(12, 17, RED, 2)] },
+  krovath: { kind: 'krovath', label: 'Krovath, Raja Iblis Bertanduk', boss: true, hp: 5200, power: 2, xp: 320, stones: 12, scale: 1.62, height: 3.1, radius: 1.15, walk: 1.9, run: 6.6, sight: 28, leash: 44, respawn: 360, hover: 0, moves: [melee('claw', 'slash', 0.8, 4.6, 0.45, 1.1, 24, EMBER, 0.4), melee('claw2', 'slash2', 0.8, 4.6, 0.45, 1.15, 26, EMBER, -0.4), slam(5.5, 34, EMBER), charge(16, 28, EMBER), pillars(5, 0.4, 1.9, 24, EMBER, 'cast'), pillars(10, 0.28, 2.1, 26, EMBER, 'skyward', 2)] },
+  nyxarion: { kind: 'nyxarion', label: 'Nyxarion, Kaisar Gerhana Ungu', boss: true, hp: 12500, power: 2.6, xp: 700, stones: 30, scale: 1, height: 2.8, radius: 1.1, walk: 2.2, run: 7, sight: 36, leash: 40, respawn: 480, hover: 0.55, moves: [crescent(28), blink(34), { ...orbs(5, 24, VIOLET, 'cast', 12, 0.5), clip: undefined, name: 'orbs' }, { ...pillars(8, 0.3, 2, 28, VIOLET, 'cast'), clip: undefined }, eclipse(44)] },
+};

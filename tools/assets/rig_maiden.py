@@ -104,6 +104,7 @@ TILT = {'run': 38, 'swim': 80, 'fall': 25, 'jump': 25, 'walk': 14, 'roll': 60}
 
 def hold_bow(clip, Wm, rest):
     """The bow keeps its own upright orientation instead of following the wrist."""
+    if clip == 'shoot': Wm['bow'] = np.array(Matrix.Rotation(math.radians(-90), 3, 'Z')) @ rest['bow']; return
     h = Wm['chest'] @ rest['chest'].T; Wm['bow'] = np.array(Matrix.Rotation(math.atan2(h[1, 0], h[0, 0]), 3, 'Z') @ Matrix.Rotation(math.radians(TILT.get(clip, 6)), 3, 'X')) @ rest['bow']
 
 

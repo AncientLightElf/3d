@@ -8,9 +8,10 @@ const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
 const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
 await page.addInitScript(() => localStorage.setItem('jade.quality', 'low'));
 await page.goto(`${url}?debug`); await page.waitForFunction(() => ['title', 'error'].includes(document.body.dataset.mode), null, { timeout: 120000 });
+await page.evaluate(() => window.__jade.gl.setAnimationLoop(null)); // software rendering is too slow to keep drawing
 await page.click('#start');
 await page.evaluate(() => {
-  const g = window.__jade, w = g.world, wait = (ms) => new Promise((r) => setTimeout(r, ms)); g.gl.setAnimationLoop(null);
+  const g = window.__jade, w = g.world, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const T = window.T = { g, w, p: w.player,
     run: async (s, each) => { for (let t = 0; t < s; t += 1 / 60) { g.step(1 / 60); each?.(); if (Math.round(t * 60) % 20 === 0) await wait(0); } },
     at: async (x, z, y) => { await w.data.loadAround(x, z, 300); T.release(); w.player.teleport(w.player.position.clone().set(x, y ?? w.data.height(x, z) + 0.2, z)); w.rig.snap(); await T.run(0.7); },
@@ -58,7 +59,7 @@ await page.mouse.move(200, 120); await page.mouse.down(); await page.mouse.move(
 check('mouse turns the camera', yaw2 !== yaw, { before: yaw, after: yaw2 });
 const fall = await act(async () => { let hit = false; const old = T.p.onRespawn; T.p.onRespawn = () => { hit = true; old(); }; await T.at(-18, 722); await T.run(0.5); T.p.position.y = -80; T.p.position.x = 2030; T.p.position.z = 2030; await T.w.data.loadAround(2030, 2030, 200); await T.run(3); return { hit, x: T.p.position.x, z: T.p.position.z, state: T.p.state }; });
 check('falling out of the world respawns', fall.hit && Math.abs(fall.x + 18) < 4, fall);
-for (const [k, id] of [['Digit2', 'swordsman'], ['Digit1', 'maiden']]) { await page.keyboard.press(k); await page.waitForFunction((i) => window.__jade.character === i && !document.body.classList.contains('busy'), id, { timeout: 30000 }); }
-check('characters switch with 1 and 2', true, {});
+for (const [k, id] of [['Digit3', 'fenwillow'], ['Digit2', 'swordsman'], ['Digit1', 'maiden']]) { await page.keyboard.press(k); await page.waitForFunction((i) => window.__jade.character === i && !document.body.classList.contains('busy'), id, { timeout: 30000 }); }
+check('characters switch with 1, 2 and 3', true, {});
 check('no runtime errors', errors.length === 0, errors.slice(0, 4));
 await browser.close(); console.log(`${results.filter(Boolean).length}/${results.length} passed`); process.exit(results.every(Boolean) ? 0 : 1);

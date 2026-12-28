@@ -1,5 +1,6 @@
-import { NoToneMapping, PerspectiveCamera, Scene, Vector3, WebGLRenderer, LinearSRGBColorSpace } from 'three';
-import { Assets } from '../core/Assets';
+import { MeshStandardMaterial, NoToneMapping, PerspectiveCamera, Scene, Vector3, WebGLRenderer, LinearSRGBColorSpace } from 'three';
+import { Assets, meshes } from '../core/Assets';
+import { parseAudio } from '../audio/Audio';
 import { Input } from '../core/Input';
 import { AdaptiveResolution, detectQuality, QUALITY, type QualityName } from '../core/Quality';
 import { Physics } from '../physics/Physics';
@@ -7,10 +8,11 @@ import { CHARACTERS, CharacterModel, type CharacterId } from '../player/Characte
 import { Player } from '../player/Player';
 import { ThirdPersonCamera } from '../player/ThirdPersonCamera';
 import { Pipeline } from '../rendering/Pipeline';
-import { patchLightChunks, shared } from '../rendering/shared';
+import { patchLightChunks, shared, worldMaterial } from '../rendering/shared';
 import { Sky } from '../rendering/Sky';
 import { Hud } from '../ui/Hud';
 import { Buildings } from '../world/Buildings';
+import { Mine } from '../world/Mine';
 import { Dragon } from '../world/Dragon';
 import { Forest } from '../world/Forest';
 import { Grass } from '../world/Grass';
@@ -22,9 +24,10 @@ import { Terrain } from '../world/Terrain';
 import { Water } from '../world/Water';
 import { Wildlife } from '../world/Wildlife';
 import { WorldData } from '../world/WorldData';
+import { Adventure } from './Adventure';
 
 interface World {
-  data: WorldData; terrain: Terrain; forest: Forest; grass: Grass; rocks: Rocks; buildings: Buildings; water: Water; dragon: Dragon; wildlife: Wildlife; sun: SunField; physics: Physics; player: Player; rig: ThirdPersonCamera;
+  data: WorldData; terrain: Terrain; forest: Forest; grass: Grass; rocks: Rocks; buildings: Buildings; water: Water; dragon: Dragon; wildlife: Wildlife; sun: SunField; physics: Physics; player: Player; rig: ThirdPersonCamera; mine: Mine; adventure: Adventure;
 }
 
 /** Owns the renderer and the frame loop, and wires the systems together. */
@@ -58,8 +61,10 @@ export class Game {
     this.input = new Input(canvas, (code) => this.key(code));
     this.hud = new Hud({
       start: () => this.play(), resume: () => this.play(), character: (id) => void this.choose(id), quality: (n) => this.setQuality(n), time: (h) => { this.sky.time = h; }, flow: (on) => { this.sky.speed = on ? 0.12 : 0; },
+      music: (v) => this.world?.adventure.audio.set({ music: v }), sfx: (v) => this.world?.adventure.audio.set({ sfx: v }), voice: (v) => this.world?.adventure.audio.set({ voice: v }),
+      language: (l) => { const a = this.world?.adventure; if (!a) return; a.audio.set({ language: l }); a.choose(this.character, true); },
       sensitivity: (v) => { this.input.sensitivity = v; localStorage.setItem('jade.sensitivity', String(v)); },
-    }, { character: this.character, quality: this.quality, sensitivity: this.input.sensitivity });
+    }, { character: this.character, quality: this.quality, sensitivity: this.input.sensitivity, audio: parseAudio(localStorage.getItem('jade.audio')) });
     addEventListener('resize', () => this.resize()); this.resize();
     document.addEventListener('pointerlockchange', () => { if (!this.input.locked && this.mode === 'play' && matchMedia('(pointer: fine)').matches) this.pause(); });
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl.setAnimationLoop(null); this.hud.error('Konteks WebGL hilang. Muat ulang halaman untuk melanjutkan.'); });
@@ -76,16 +81,19 @@ export class Game {
     const rocks = await Rocks.load(assets, data, tex), forest = await Forest.load(gl, assets, data, (add) => { for (const s of islandSpots(rocks)) add(s.kind, s.p, s.s); });
     forest.setQuality(q);
     const terrain = new Terrain(data, terrainMaterial(tex), q.terrainDetail), grass = new Grass(data, q), water = new Water(data, this.pipe, q.reflections); grass.blockers = buildings.footprints;
+    const plank = meshes((await assets.model('arch')).scene).map((m) => m.material as MeshStandardMaterial).find((m) => m.name === 'planks'), timber = worldMaterial(new MeshStandardMaterial({ color: plank ? 0xb0a090 : 0x6b4a30, map: plank?.map ?? null, normalMap: plank?.normalMap ?? null, roughness: 0.85 }), { key: 'timber' });
+    const mine = new Mine(data, rocks, timber); buildings.solids.push(...mine.solids);
     physics.register(buildings.solids, forest.trees, rocks.scatter);
     await data.loadAround(spawnAt[0], spawnAt[2], 300);
     const spawn = new Vector3(spawnAt[0], data.height(spawnAt[0], spawnAt[2]) + 0.3, spawnAt[2]), player = new Player(physics, data, model, spawn), rig = new ThirdPersonCamera(this.camera, physics, data);
     player.onRespawn = () => { rig.snap(); this.hud.toast('Lautan awan mengembalikanmu ke tepi'); };
-    this.scene.add(terrain.group, forest.trees.group, forest.shrubs.group, forest.impostors.group, grass.group, rocks.group, buildings.group, dragon.group, wildlife.group, model.root);
+    this.scene.add(terrain.group, forest.trees.group, forest.shrubs.group, forest.impostors.group, grass.group, rocks.group, buildings.group, dragon.group, wildlife.group, mine.group, model.root);
     this.overlay.add(water.group, new Particles(this.pipe).group);
-    this.world = { data, terrain, forest, grass, rocks, buildings, water, dragon, wildlife, sun: new SunField(data), physics, player, rig };
+    const adventure = new Adventure({ scene: this.scene, overlay: this.overlay, camera: this.camera, gl, assets, pipe: this.pipe, data, physics, buildings, mine, player, input: this.input, toast: (s) => this.hud.toast(s) }); adventure.character = this.character;
+    this.world = { data, terrain, forest, grass, rocks, buildings, water, dragon, wildlife, sun: new SunField(data), physics, player, rig, mine, adventure };
     this.hud.attach(data); this.hud.progress(0.95, 'Menyiapkan cahaya'); await frame();
     this.world.rig.update(0, this.input, player); for (let i = 0; i < 40; i++) terrain.update(this.camera.position, 40);
-    this.mode = 'title'; this.hud.mode('title'); this.last = performance.now(); gl.setAnimationLoop((t) => this.frame(t));
+    adventure.warm(); this.mode = 'title'; this.hud.mode('title'); this.last = performance.now(); gl.setAnimationLoop((t) => this.frame(t)); assets.onProgress = () => undefined; void adventure.populate();
   }
 
   private model(id: CharacterId) { let p = this.models.get(id); if (!p) { p = CharacterModel.load(this.assets, id); this.models.set(id, p); } return p; }
@@ -93,7 +101,7 @@ export class Game {
   private async choose(id: CharacterId) {
     if (!this.world || id === this.character) return;
     this.character = id; localStorage.setItem('jade.character', id); this.hud.character(id); this.hud.busy(true);
-    try { const m = await this.model(id); if (this.character !== id) return; const p = this.world.player; this.scene.remove(p.model.root); this.scene.add(m.root); p.setModel(m); }
+    try { const m = await this.model(id); if (this.character !== id) return; const p = this.world.player; this.scene.remove(p.model.root); this.scene.add(m.root); p.setModel(m); this.world.adventure.choose(id, this.mode !== 'title'); }
     catch { this.hud.toast('Karakter gagal dimuat'); this.models.delete(id); }
     finally { this.hud.busy(false); }
   }
@@ -103,12 +111,13 @@ export class Game {
     this.sky.setQuality(q); this.pipe.setQuality(q); w.terrain.detail = q.terrainDetail; w.grass.setQuality(q); w.forest.setQuality(q); w.rocks.scatter.invalidate(); w.water.setReflections(q.reflections); this.adaptive.scale = 1; this.resize();
   }
 
-  play() { if (this.mode === 'title') this.world.player.yaw = Math.PI; this.mode = 'play'; this.input.enabled = true; this.hud.mode('play'); this.world.rig.snap(); if (matchMedia('(pointer: fine)').matches) void Promise.resolve(this.canvas.requestPointerLock()).catch(() => undefined); }
-  pause() { this.mode = 'pause'; this.input.enabled = false; this.hud.setTime(this.sky.time); this.hud.mode('pause'); this.input.release(); }
+  play() { const a = this.world.adventure; if (this.mode === 'title') { this.world.player.yaw = Math.PI; a.start(); } else a.audio.start(); this.mode = 'play'; this.input.enabled = true; this.hud.mode('play'); this.world.rig.snap(); if (matchMedia('(pointer: fine)').matches) void Promise.resolve(this.canvas.requestPointerLock()).catch(() => undefined); }
+  pause() { this.world.adventure.save(); this.mode = 'pause'; this.input.enabled = false; this.hud.setTime(this.sky.time); this.hud.mode('pause'); this.input.release(); }
 
   private key(code: string) {
     if (this.mode === 'loading') return;
     const c = CHARACTERS[Number(/^Digit(\d)$/.exec(code)?.[1] ?? 0) - 1]; if (c) void this.choose(c.id);
+    if (this.mode === 'play' && this.world.adventure.press(code)) return;
     if (code === 'KeyH') this.hud.toggle();
     if (code === 'Escape' || code === 'KeyP') { if (this.mode === 'play') this.pause(); else if (this.mode === 'pause' && code === 'KeyP') this.play(); }
   }
@@ -126,13 +135,13 @@ export class Game {
   step(dt: number) {
     const w = this.world, q = QUALITY[this.quality], c = this.camera, p = w.player;
     shared.uTime.value += dt; if (this.mode !== 'pause') this.sky.update(dt); else this.sky.update(0);
-    if (this.mode !== 'pause') for (let left = dt; left > 1e-5; ) { const s = Math.min(left, 1 / 30); p.update(s, this.input, w.rig.yaw); left -= s; }
-    if (this.mode === 'title') this.titleCamera(dt); else if (this.mode === 'play') w.rig.update(dt, this.input, p);
+    if (this.mode !== 'pause') for (let left = dt; left > 1e-5; ) { const s = Math.min(left, 1 / 30); w.adventure.update(s, this.mode === 'play'); p.update(s, this.input, w.rig.yaw, w.rig.pitch); left -= s; }
+    if (this.mode === 'title') this.titleCamera(dt); else if (this.mode === 'play') { w.rig.shake = w.adventure.fx.shake; w.rig.update(dt, this.input, p); w.adventure.draw(dt); }
     this.input.endFrame(); shared.uPlayer.value.copy(p.position); shared.uViewInv.value.copy(c.matrixWorld);
     c.getWorldDirection(this.look); void w.data.loadAround(c.position.x, c.position.z, 620); w.data.evictFar(c.position.x, c.position.z, 1600);
     w.sun.update(this.sky.dir); w.terrain.update(c.position); w.forest.update(c.position, this.look, q); w.rocks.update(c.position, this.look, q); w.grass.update(c.position); w.buildings.update(); w.dragon.update(dt); w.wildlife.update(dt, p.position);
     this.pipe.exposure = this.sky.exposure; this.pipe.underwater = c.position.y < w.data.waterLevel(c.position.x, c.position.z) ? 1 : 0;
-    this.hud.update(dt, w.data, p.position, p.yaw, w.rig.yaw, this.sky.time);
+    this.hud.update(dt, w.data, p.position, p.yaw, w.rig.yaw, this.sky.time, w.adventure.marker);
   }
 
   private titleCamera(dt: number) {

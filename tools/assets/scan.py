@@ -70,14 +70,15 @@ def relax(w, es, hold):
 
 
 def build(name, V, F, UV, w, bones, T, J, parts, tex_in, src, out, work, mode, prop=None):
-    """Creates the armature and skinned meshes, authors the clips and exports. parts: {mesh name: (face mask, double sided)}; mode: rest | preview | anims."""
+    """Creates the armature and skinned meshes, authors the clips and exports. parts: {mesh name: (face mask, double sided)}; mode: rest | preview | anims | static (no clips)."""
     os.makedirs(work, exist_ok=True); bl.reset(); arm_d = bpy.data.armatures.new('Rig'); arm = bpy.data.objects.new(name, arm_d); bpy.context.collection.objects.link(arm); bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='EDIT')
     for nm, p, a, b in bones:
         eb = arm_d.edit_bones.new(nm); eb.head, eb.tail = ((0, 0, 0), (0, 0, .15)) if a is None else (T(a), T(b)); eb.parent = arm_d.edit_bones.get(p) if p else None
     bpy.ops.object.mode_set(mode='OBJECT'); objs = []; tex = {}
-    for k in ('color', 'normal', 'orm'): tex[k] = f'{work}/{k}.png'; Image.open(f'{tex_in}_{k}.png').convert('RGB').save(tex[k])
+    for k in ('color', 'normal', 'orm', 'emit'):
+        if os.path.exists(f'{tex_in}_{k}.png'): tex[k] = f'{work}/{k}.png'; Image.open(f'{tex_in}_{k}.png').convert('RGB').save(tex[k])
     for nm, (fm, double) in parts.items():
-        f = F[fm]; u, inv = np.unique(f, return_inverse=True); o = bl.mesh(nm, T(V[u]), inv.reshape(-1, 3), UV[fm].reshape(-1, 2), bl.material(nm.lower(), img=tex['color'], normal=tex['normal'], orm=tex['orm'], double=double)); o.parent = arm; md = o.modifiers.new('a', 'ARMATURE'); md.object = arm
+        f = F[fm]; u, inv = np.unique(f, return_inverse=True); o = bl.mesh(nm, T(V[u]), inv.reshape(-1, 3), UV[fm].reshape(-1, 2), bl.material(nm.lower(), img=tex['color'], normal=tex.get('normal'), orm=tex.get('orm'), emit=tex.get('emit'), double=double)); o.parent = arm; md = o.modifiers.new('a', 'ARMATURE'); md.object = arm
         ww = w[u]; id4 = np.argsort(-ww, 1)[:, :4]; t4 = np.take_along_axis(ww, id4, 1); t4 /= t4.sum(1, keepdims=True)
         for b in np.unique(id4[t4 > .004]):
             g = o.vertex_groups.new(name=bones[b][0])
@@ -87,6 +88,7 @@ def build(name, V, F, UV, w, bones, T, J, parts, tex_in, src, out, work, mode, p
     print('tris', len(F), 'bones', len(bones))
     if mode == 'rest':
         pal = np.random.default_rng(3).random((len(bones), 3)); bl.mesh('W', T(V) + [1.4, 0, 0], F, None, bl.material('w', vcol=True), colors=np.c_[w @ pal, np.ones(len(V))]); bl.render(f'{work}/rest.png', [(0, 4), (180, 4), (90, 4)], target=(.7, 0, .9), dist=5.4, size=(900, 860), samples=10); return
+    if mode == 'static': bl.export(out, [arm] + objs, anim=False, apply=False); print('size', os.path.getsize(out)); return
     HD = lambda q: T(J[HDM[q.split('.')[0]] + (q[-2:] if q[-2:] in ('.L', '.R') else '')]); print('clips', len(author(arm, HD, src, prop)))
     if mode == 'preview':
         ims = []

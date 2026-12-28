@@ -28,12 +28,13 @@ export class Minimap {
     g.putImageData(img, 0, 0);
   }
 
-  draw(x: number, z: number, yaw: number, camYaw: number) {
+  draw(x: number, z: number, yaw: number, camYaw: number, marker: { x: number; z: number } | null = null) {
     const g = this.g, w = this.canvas.width, c = w / 2, k = c / this.range, s = this.data.meta.size;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, w); g.save(); g.beginPath(); g.arc(c, c, c - 1, 0, 7); g.clip();
     g.fillStyle = '#c4d4de'; g.fillRect(0, 0, w, w); g.drawImage(this.map, c - (x + s / 2) * k, c - (z + s / 2) * k, s * k, s * k);
     g.fillStyle = '#f4d58a'; g.strokeStyle = 'rgba(20,24,28,.8)'; g.lineWidth = w / 130;
     for (const [px, pz] of this.pins) { const a = c + (px - x) * k, b = c + (pz - z) * k; if (Math.hypot(a - c, b - c) > c) continue; g.save(); g.translate(a, b); g.rotate(Math.PI / 4); const q = w / 44; g.beginPath(); g.rect(-q / 2, -q / 2, q, q); g.stroke(); g.fill(); g.restore(); }
+    if (marker) { let a = (marker.x - x) * k, b = (marker.z - z) * k; const d = Math.hypot(a, b), lim = c - w / 24; if (d > lim) { a *= lim / d; b *= lim / d; } g.save(); g.fillStyle = '#ffb02e'; g.strokeStyle = '#3a2000'; g.lineWidth = w / 90; g.beginPath(); g.arc(c + a, c + b, w / 36, 0, 7); g.stroke(); g.fill(); g.restore(); }
     g.translate(c, c); g.save(); g.rotate(-camYaw); const cone = g.createRadialGradient(0, 0, 0, 0, 0, c * 0.6); cone.addColorStop(0, 'rgba(255,255,255,.42)'); cone.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = cone; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, c * 0.6, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); g.fill(); g.restore();
     g.rotate(Math.PI - yaw); const q = w / 26; g.fillStyle = '#fff'; g.strokeStyle = '#17303a'; g.beginPath(); g.moveTo(0, -q); g.lineTo(q * 0.7, q * 0.8); g.lineTo(0, q * 0.38); g.lineTo(-q * 0.7, q * 0.8); g.closePath(); g.stroke(); g.fill(); g.restore();
   }

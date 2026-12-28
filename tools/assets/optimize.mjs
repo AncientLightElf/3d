@@ -1,0 +1,21 @@
+// Compresses raw GLB exports for the web. usage: node optimize.mjs <in dir> <out dir> [name...]
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { dedup, prune, weld, resample, textureCompress, meshopt } from '@gltf-transform/functions';
+import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
+import sharp from 'sharp';
+import { statSync } from 'node:fs';
+
+const [src, dst, ...names] = process.argv.slice(2);
+await MeshoptEncoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+const big = { cultivator: 1024, kitsune: 1024, scholar: 1024, tiger: 1024, arch: 512, flora: 512 };
+await Promise.all(names.map(async (n) => {
+  const doc = await io.read(`${src}/${n}.glb`);
+  const r = big[n] ?? 1024;
+  await doc.transform(dedup(), weld(), resample(), prune({ keepAttributes: true, keepLeaves: true }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [r, r], quality: 84 }),
+    meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 13, quantizeColor: 8 }));
+  await io.write(`${dst}/${n}.glb`, doc);
+  console.log(n, (statSync(`${src}/${n}.glb`).size / 1e6).toFixed(2), '->', (statSync(`${dst}/${n}.glb`).size / 1e6).toFixed(2), 'MB');
+}));

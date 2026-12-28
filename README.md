@@ -7,7 +7,7 @@ Prototipe dunia kultivasi 3D di browser. Fase 1: **Jade Spirit Valley**. TypeScr
 Butuh Node.js 22.12 atau lebih baru dan browser desktop dengan WebGL 2.
 
 ```bash
-git clone -b claude/awesome-noether-4hdfte https://github.com/AncientLightElf/3d.git
+git clone https://github.com/AncientLightElf/3d.git
 ```
 
 ```bash
@@ -30,6 +30,10 @@ Buka alamat yang muncul di terminal, biasanya `http://localhost:5173`.
 | `npm run preview` | Menjalankan hasil build |
 | `npm test` | Unit test |
 | `node tools/check/play.mjs <url>` | Tes gameplay di Chromium headless; butuh Playwright dan server yang sedang berjalan |
+
+## GitHub Pages
+
+Setiap push ke `main` menjalankan test, build, lalu deploy lewat `.github/workflows/pages.yml`. Aktifkan sekali di **Settings → Pages → Source: GitHub Actions**. Alamatnya: https://ancientlightelf.github.io/3d/
 
 ## Kontrol
 

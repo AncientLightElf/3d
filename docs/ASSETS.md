@@ -19,7 +19,7 @@ Animasi karakter: retarget dari model Adventurer karya Quaternius (npm `@netforg
 ### Catatan karakter
 
 - Semua karakter berasal dari pemilik project. ZIP yang diunggah tidak berisi file lisensi, jadi pastikan Anda berhak menyebarkannya, terutama karena repo ini publik.
-- Desain, warna, dan pakaian tidak diubah. Yang dilakukan hanya kebutuhan teknis: sekitar 1 juta segitiga diturunkan menjadi 69 ribu (miko) dan 80 ribu (pendekar), tekstur dikompres ke WebP, lalu ditambah tulang dan animasi.
+- Desain, warna, dan pakaian tidak diubah. Yang dilakukan hanya kebutuhan teknis: sekitar 1 juta segitiga diturunkan menjadi sekitar 180 ribu per karakter, tekstur asli 2048 px (warna, normal, ORM) dipertahankan dalam WebP near-lossless, lalu ditambah tulang dan animasi.
 - Model aslinya satu mesh yang menyatu. Permukaan yang menempel antara bagian yang bergerak sendiri-sendiri (misalnya lengan dan jubah) dipisah.
 
 ## Tekstur tanah: `public/assets/textures/`

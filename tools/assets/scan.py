@@ -62,9 +62,9 @@ def skeleton(J):
     return b + [(f'{k}.{s}', p if p in ('chest', 'hips') else f'{p}.{s}', J[f'{k}.{s}'], J[f'{END[k]}.{s}']) for s in 'LR' for k, p in PAR.items()]
 
 
-def relax(w, es, hold, steps=7):
-    """Smooths weights along the given edges."""
-    n = len(w); A = coo_matrix((np.ones(2 * len(es)), (np.r_[es[:, 0], es[:, 1]], np.r_[es[:, 1], es[:, 0]])), (n, n)).tocsr(); dg = np.maximum(np.asarray(A.sum(1)).ravel(), 1)[:, None]
+def relax(w, es, hold):
+    """Smooths weights along the given edges; denser meshes take more steps to cover the same distance."""
+    n = len(w); steps = round(7 * (n / 35000)**.5); A = coo_matrix((np.ones(2 * len(es)), (np.r_[es[:, 0], es[:, 1]], np.r_[es[:, 1], es[:, 0]])), (n, n)).tocsr(); dg = np.maximum(np.asarray(A.sum(1)).ravel(), 1)[:, None]
     for _ in range(steps): w = np.where(hold[:, None], w, .5 * w + .5 * (A @ w) / dg)
     return w / w.sum(1, keepdims=True)
 
@@ -75,7 +75,7 @@ def build(name, V, F, UV, w, bones, T, J, parts, tex_in, src, out, work, mode, p
     for nm, p, a, b in bones:
         eb = arm_d.edit_bones.new(nm); eb.head, eb.tail = ((0, 0, 0), (0, 0, .15)) if a is None else (T(a), T(b)); eb.parent = arm_d.edit_bones.get(p) if p else None
     bpy.ops.object.mode_set(mode='OBJECT'); objs = []; tex = {}
-    for k, size in (('color', 2048), ('normal', 1024), ('orm', 1024)): tex[k] = f'{work}/{k}.png'; Image.open(f'{tex_in}_{k}.png').convert('RGB').resize((size, size), Image.LANCZOS).save(tex[k])
+    for k in ('color', 'normal', 'orm'): tex[k] = f'{work}/{k}.png'; Image.open(f'{tex_in}_{k}.png').convert('RGB').save(tex[k])
     for nm, (fm, double) in parts.items():
         f = F[fm]; u, inv = np.unique(f, return_inverse=True); o = bl.mesh(nm, T(V[u]), inv.reshape(-1, 3), UV[fm].reshape(-1, 2), bl.material(nm.lower(), img=tex['color'], normal=tex['normal'], orm=tex['orm'], double=double)); o.parent = arm; md = o.modifiers.new('a', 'ARMATURE'); md.object = arm
         ww = w[u]; id4 = np.argsort(-ww, 1)[:, :4]; t4 = np.take_along_axis(ww, id4, 1); t4 /= t4.sum(1, keepdims=True)

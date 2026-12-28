@@ -41,9 +41,13 @@ lab = scan.label(V0, e, cost, PARTS)
 lab[dark & (Z > -.29) & (np.minimum(X, 0) + Y > -.35)] = 'hair'; lab[bow] = 'bow'; red = (col[:, 0] > .4) & (col[:, 1] < .35)
 skirt = np.isin(lab, ['torso', 'legL', 'legR']) & (Z > .002) & (Z < .165) & (np.hypot(X - .012, Y + .08) > .068 + .10 * np.clip(.15 - Z, 0, 1)) & ~skin
 lab[skirt] = 'skirt'; lab[np.isin(lab, ['legL', 'legR']) & (Z > .085)] = 'torso'
+# the sleeves hang clear of the skirt and legs, so what lies beyond their inner edge belongs to them
+low = np.isin(lab, ['torso', 'skirt', 'legL', 'legR']) & ~dark; cloth = (sat < .16) & (lum > .36); gapL = np.interp(Z, [-.14, -.08, -.03, 0, .04, .08, .12], [.085, .105, .1125, .1155, .1085, .094, .085])
+lab[low & (X > gapL) & ((Z < 0) | (Z < .125) & cloth & (Y > -.055))] = 'armL'; lab[low & ((Z < 0) & (X < -.094) | (Z < .125) & (Z >= 0) & cloth & (X < -.082) & (Y > -.125))] = 'armR'
+for k in ('armL', 'armR'): lab[scan.islands(lab, e, k) & (lum < .45)] = 'hair'
 # scans are fused where parts touch: cut the faces that would stretch between parts moving on their own
 GR = {'torso': 0, 'face': 0, 'skirt': 0, 'legL': 0, 'legR': 0, 'armL': 1, 'armR': 2, 'hair': 3, 'bow': 4}; gr = np.array([GR[k] for k in lab]); hang = Z < .27
-def severed(a, b): return (gr[a] != gr[b]) & ((gr[a] == 4) | (gr[b] == 4) | ((hang[a] | hang[b]) & ~((gr[a] % 3 == 0) & (gr[b] % 3 == 0) & (Z[a] > .30))))
+def severed(a, b): return (gr[a] != gr[b]) & ((gr[a] == 4) | (gr[b] == 4) | (gr[a] % 3 != gr[b] % 3) & (hang[a] | hang[b] | (gr[a] == 3) | (gr[b] == 3)) | (gr[a] % 3 == gr[b] % 3) & (Z[a] < .335))
 keep = ~(severed(F[:, 0], F[:, 1]) | severed(F[:, 1], F[:, 2]) | severed(F[:, 2], F[:, 0])); keep &= ~((np.isin(lab, ['legL'])[F].any(1)) & (np.isin(lab, ['legR'])[F].any(1)) & (Z[F].mean(1) < -.02)); print('cut', int((~keep).sum())); F, UV = F[keep], UV[keep]
 print({str(k): int((lab == k).sum()) for k in np.unique(lab)})
 

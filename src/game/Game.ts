@@ -40,7 +40,7 @@ export class Game {
   private pipe: Pipeline;
   private sky: Sky;
   private quality: QualityName = detectQuality();
-  private adaptive = new AdaptiveResolution(1000 / 60);
+  private adaptive = new AdaptiveResolution(1000 / 60, QUALITY[detectQuality()].minScale);
   private models = new Map<CharacterId, Promise<CharacterModel>>();
   private character: CharacterId;
   private mode: 'loading' | 'title' | 'play' | 'pause' = 'loading';
@@ -99,7 +99,7 @@ export class Game {
   }
 
   private setQuality(n: QualityName) {
-    this.quality = n; localStorage.setItem('jade.quality', n); const q = QUALITY[n], w = this.world;
+    this.quality = n; localStorage.setItem('jade.quality', n); const q = QUALITY[n], w = this.world; this.adaptive.min = q.minScale;
     this.sky.setQuality(q); this.pipe.setQuality(q); w.terrain.detail = q.terrainDetail; w.grass.setQuality(q); w.forest.setQuality(q); w.rocks.scatter.invalidate(); w.water.setReflections(q.reflections); this.adaptive.scale = 1; this.resize();
   }
 

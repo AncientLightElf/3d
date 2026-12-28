@@ -41,6 +41,7 @@ export class CharacterModel {
   private dress(m: Mesh) {
     m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
     const src = m.material as MeshStandardMaterial; src.envMapIntensity = 1;
+    for (const t of [src.map, src.normalMap, src.roughnessMap, src.metalnessMap]) if (t) t.anisotropy = 8;
     m.material = worldMaterial(src, { key: `ch-${src.name}` });
   }
 

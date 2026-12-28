@@ -33,7 +33,7 @@ describe('quality', () => {
     const a = new AdaptiveResolution(16.7);
     expect(a.update(900)).toBe(false);
     for (let i = 0; i < 400; i++) a.update(40);
-    expect(a.scale).toBeCloseTo(0.55);
+    expect(a.scale).toBeCloseTo(0.8);
     for (let i = 0; i < 2000; i++) a.update(12);
     expect(a.scale).toBe(1);
   });

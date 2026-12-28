@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10202a">
+  <meta name="description" content="Jade Heaven: jelajahi Jade Spirit Valley, dunia kultivasi 3D di browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%2363c7b2' stroke-width='6'/%3E%3C/svg%3E">
+  <title>Jade Heaven</title>
+</head>
+<body data-mode="loading">
+  <canvas id="view" aria-label="Dunia 3D Jade Spirit Valley"></canvas>
+
+  <div class="hud" aria-hidden="true">
+    <div class="compass"><div id="strip"></div></div>
+    <div class="minimap"><canvas id="map" width="320" height="320"></canvas><p id="place">Jade Spirit Valley</p><p class="coords"><span id="coords"></span><span id="clock"></span></p></div>
+    <p class="keys"><kbd>WASD</kbd> jalan <kbd>Shift</kbd> lari cepat <kbd>Space</kbd> lompat <kbd>1</kbd>–<kbd>4</kbd> karakter <kbd>H</kbd> HUD <kbd>Esc</kbd> menu</p>
+  </div>
+  <p id="toast" role="status"></p>
+
+  <main class="title">
+    <h1>Jade Heaven</h1>
+    <p class="region">Jade Spirit Valley</p>
+    <div class="loading"><div class="track"><div id="bar"></div></div><p id="status">Memuat lembah</p></div>
+    <div class="enter"><div class="choices" data-characters role="group" aria-label="Karakter"></div><button id="start" class="primary" type="button">Masuki lembah</button></div>
+    <p id="error" role="alert"></p>
+  </main>
+
+  <section class="menu" aria-label="Menu">
+    <h2>Jeda</h2>
+    <div class="choices" data-characters role="group" aria-label="Karakter"></div>
+    <label>Kualitas grafis <select id="quality"></select></label>
+    <label>Waktu <input id="time" type="range" min="0" max="23.9" step="0.1"></label>
+    <label class="check"><input id="flow" type="checkbox" checked> Waktu berjalan</label>
+    <label>Sensitivitas mouse <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.05"></label>
+    <button id="resume" class="primary" type="button">Lanjutkan</button>
+  </section>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

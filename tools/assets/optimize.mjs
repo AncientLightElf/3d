@@ -9,7 +9,7 @@ import { statSync } from 'node:fs';
 const [src, dst, ...names] = process.argv.slice(2);
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
-const big = { cultivator: 1024, kitsune: 1024, scholar: 1024, tiger: 1024, arch: 512, flora: 512 };
+const big = { maiden: 2048, blossom: 2048, cultivator: 1024, kitsune: 1024, scholar: 1024, tiger: 1024, arch: 512, flora: 512 };
 await Promise.all(names.map(async (n) => {
   const doc = await io.read(`${src}/${n}.glb`);
   const r = big[n] ?? 1024;

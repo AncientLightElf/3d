@@ -74,5 +74,5 @@ for k in mats:
     for name, v, f, u, c in parts:
         if name == k: V.append(v); F.append(np.asarray(f) + c0); U.append(u); C.append(c); c0 += len(v)
     V, F, U, C = map(np.concatenate, (V, F, U, C)); objs.append(bl.mesh(f'dragon_{k}', V, F, U[F.ravel()], mats[k], colors=C)); print(k, len(F) * 2)
-bl.export(OUT, objs, vcol='MATERIAL')
+bl.export(OUT, objs, vcol='ACTIVE')
 bl.render(f'{WORK}/dragon.png', [(-75, 14, 100, (0, 32, 0)), (-38, 10, 19, (0, 4.2, .4))], size=(950, 520), lens=50, samples=14)

@@ -57,6 +57,6 @@ class Sculpt:
         if len(c) > 1: m = max(c, key=lambda x: len(x.faces))
         trimesh.smoothing.filter_taubin(m, iterations=smooth)
         out = []; k = float(np.ptp(m.vertices, axis=0).max())
-        for t in np.atleast_1d(tris):
-            vv, ff = fs.simplify(np.asarray(m.vertices / k, 'f4'), np.asarray(m.faces, 'i4'), target_count=int(min(t, len(m.faces) - 1)), agg=3); out.append((vv * k, ff))
+        for i, t in enumerate(np.atleast_1d(tris)):
+            vv, ff = fs.simplify(np.asarray(m.vertices / k, 'f4'), np.asarray(m.faces, 'i4'), target_count=int(min(t, len(m.faces) - 1)), agg=3 if i == 0 else 8); out.append((vv * k, ff))
         return out

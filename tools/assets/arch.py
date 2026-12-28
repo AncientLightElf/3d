@@ -91,6 +91,7 @@ def plinth(b, poly, z0, z1, steps=()):
     k = len(up_); c = np.append(cen, z1); V = [np.append(p, z1) for p in up_] + [c]; F = [(i, (i + 1) % k, k, k) for i in range(k)]; 
     for i in range(k): m_ = (V[i] + V[(i + 1) % k]) / 2; b.add('stone', [V[i], m_, V[(i + 1) % k], c], [(0, 1, 2, 3)], np.array([q[:2] for q in (V[i], m_, V[(i + 1) % k], c)]) / UVK['stone'])
     for (x, y), a, w, drop in steps:
+        x, y = cen + (np.array([x, y]) - cen) * 1.035
         ns = int(drop / .19) + 1; d = np.array([np.cos(a), np.sin(a), 0])
         for j in range(ns): b.box('stone', np.array([x, y, z1 - .19 * (j + 1) - .4 + .095]) + d * (.36 * j + .18), (.36, w, .8), a)
         for sg in (-1, 1): sd = np.array([-np.sin(a), np.cos(a), 0]) * sg * (w / 2 + .22); p = np.array([x, y, 0]) + sd; b.beam('stone', p + [0, 0, z1 - .12], p + d * .36 * ns + [0, 0, z1 - .12 - .19 * ns], .36, .5)

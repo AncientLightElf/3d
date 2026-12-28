@@ -51,6 +51,7 @@ def build(spec):
         crown = top + up.fbm3(P * [3 / m, 3 / m, 0], 3, seed) * m * .035 + (1 - np.clip(r, 0, 1)**2) * m * .05; d = np.maximum(d, P[..., 2] - crown); side = sm(top, top - m * .08, P[..., 2]); d -= strata(Q, seed, dims[2] * .06) * m * .04 * side; d += -joints(Q, seed, m * .22) * m * .045 * side
     d += up.fbm3(P * (9 / m), 4, seed + 9) * m * .018; s.d = d.astype('f4'); inside = ndi.gaussian_filter((s.d < 0).astype('f4'), 5 if min(s.n) > 60 else 3); out = []
     for v, f in s.mesh(tris, 2):
+        if np.einsum('ij,ij->', v[f[:, 0]], np.cross(v[f[:, 1]], v[f[:, 2]])) < 0: f = f[:, ::-1]
         n = np.zeros_like(v); fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
         for k in range(3): np.add.at(n, f[:, k], fn)
         n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; ao = np.clip(1.55 - ndi.map_coordinates(inside, ((v + n * cell * 1.5 - s.lo) / cell).T, order=1, mode='nearest') * 2.0, .25, 1); out.append((v, f, ao))
@@ -58,9 +59,9 @@ def build(spec):
 
 
 SPECS = [('boulder0', 'boulder', 3, (2.4, 2.0, 1.7), .042, (1500, 300)), ('boulder1', 'boulder', 8, (3.2, 2.2, 1.5), .05, (1500, 300)), ('boulder2', 'boulder', 14, (2.0, 2.0, 2.4), .042, (1500, 300)), ('slab0', 'boulder', 21, (4.4, 3.2, 1.0), .05, (1500, 300)),
-         ('cliff0', 'cliff', 5, (22, 13, 34), .36, (6000, 1100)), ('cliff1', 'cliff', 12, (30, 14, 26), .38, (6000, 1100)), ('cliff2', 'cliff', 19, (15, 12, 44), .36, (6000, 1100)),
-         ('spire0', 'spire', 7, (20, 17, 60), .42, (6000, 1000)), ('spire1', 'spire', 16, (26, 22, 85), .55, (6000, 1000)),
-         ('island0', 'island', 4, (90, 74, 78), .95, (12000, 2400)), ('island1', 'island', 11, (60, 54, 66), .75, (9000, 1800)), ('island2', 'island', 23, (36, 30, 44), .48, (6000, 1200))]
+         ('cliff0', 'cliff', 5, (22, 13, 34), .36, (6000, 1400, 360)), ('cliff1', 'cliff', 12, (30, 14, 26), .38, (6000, 1400, 360)), ('cliff2', 'cliff', 19, (15, 12, 44), .36, (6000, 1400, 360)),
+         ('spire0', 'spire', 7, (20, 17, 60), .42, (6000, 1400, 320)), ('spire1', 'spire', 16, (26, 22, 85), .55, (6000, 1400, 320)),
+         ('island0', 'island', 4, (90, 74, 78), .95, (12000, 2400, 700)), ('island1', 'island', 11, (60, 54, 66), .75, (9000, 1800, 600)), ('island2', 'island', 23, (36, 30, 44), .48, (6000, 1200, 500))]
 
 if __name__ == '__main__':
     import bpy

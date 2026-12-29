@@ -24,7 +24,11 @@ export function swordShape(width = 0.045): BufferGeometry {
 
 /** Arrow pointing along +Z, tip at the origin. */
 export function arrowShape(): BufferGeometry {
-  const fins = [0, 1, 2].map((i) => new BoxGeometry(0.004, 0.07, 0.16).translate(0, 0.035, -0.86).rotateZ((i * Math.PI * 2) / 3));
+  const fins = [0, 1, 2].map((i) => {
+    const g = new BoxGeometry(0.004, 0.05, 0.2).translate(0, 0.025, -0.86), p = g.getAttribute('position');
+    for (let k = 0; k < p.count; k++) if (p.getZ(k) > -0.86) p.setY(k, 0.004); // swept back to a point
+    return g.rotateZ((i * Math.PI * 2) / 3);
+  });
   return join([paint(new CylinderGeometry(0.008, 0.008, 0.9, 6).rotateX(Math.PI / 2).translate(0, 0, -0.5), 0.3, 1), paint(new ConeGeometry(0.028, 0.13, 4).rotateX(Math.PI / 2).translate(0, 0, -0.065), 1, 0), ...fins.map((f) => paint(f, 0.6, 2))]);
 }
 

@@ -4,7 +4,8 @@ import { parseAudio } from '../audio/Audio';
 import { Input } from '../core/Input';
 import { AdaptiveResolution, detectQuality, QUALITY, type QualityName } from '../core/Quality';
 import { Physics } from '../physics/Physics';
-import { CHARACTERS, CharacterModel, type CharacterId } from '../player/CharacterModel';
+import { CharacterModel } from '../player/CharacterModel';
+import { CHARACTERS, type CharacterId } from '../player/roster';
 import { Player } from '../player/Player';
 import { ThirdPersonCamera } from '../player/ThirdPersonCamera';
 import { Pipeline } from '../rendering/Pipeline';
@@ -46,8 +47,9 @@ export class Game {
   private sky: Sky;
   private quality: QualityName = detectQuality();
   private adaptive = new AdaptiveResolution(1000 / 60, QUALITY[detectQuality()].minScale);
-  private models = new Map<CharacterId, Promise<CharacterModel>>();
   private character: CharacterId;
+  /** The character whose model is in the scene; `character` may still be loading. */
+  private worn: CharacterId;
   private mode: 'loading' | 'title' | 'play' | 'pause' = 'loading';
   private last = 0;
   /** The pointer was freed for a menu, which must not pause the game. */
@@ -61,8 +63,8 @@ export class Game {
     this.gl.toneMapping = NoToneMapping; this.gl.outputColorSpace = LinearSRGBColorSpace; this.gl.shadowMap.enabled = true; this.gl.autoClear = false; this.gl.info.autoReset = false;
     const q = QUALITY[this.quality]; this.pipe = new Pipeline(this.gl, this.camera, q); this.sky = new Sky(this.gl, q);
     this.scene.add(this.sky.dome, this.sky.sun);
-    const saved = localStorage.getItem('jade.character') as CharacterId | null; this.character = CHARACTERS.some((c) => c.id === saved) ? saved! : 'maiden';
-    this.input = new Input(canvas, (code) => this.key(code));
+    const saved = localStorage.getItem('jade.character') as CharacterId | null; this.character = CHARACTERS.some((c) => c.id === saved) ? saved! : 'swordsman';
+    this.worn = this.character; this.input = new Input(canvas, (code) => this.key(code));
     this.hud = new Hud({
       start: () => this.play(), resume: () => this.play(), character: (id) => void this.choose(id), quality: (n) => this.setQuality(n), time: (h) => { this.sky.time = h; }, flow: (on) => { this.sky.speed = on ? 0.12 : 0; },
       music: (v) => this.world?.adventure.audio.set({ music: v }), sfx: (v) => this.world?.adventure.audio.set({ sfx: v }), voice: (v) => this.world?.adventure.audio.set({ voice: v }),
@@ -78,7 +80,7 @@ export class Game {
     const { assets, gl } = this, q = QUALITY[this.quality]; assets.creatureTexture = this.quality === 'low' ? 1024 : 4096; this.hud.mode('loading'); assets.onProgress = (r) => this.hud.progress(r * 0.86, 'Memuat lembah');
     const data = await assets.track(WorldData.load(assets)), spawnAt = data.meta.landmarks.spawn;
     const [tex, physics, model, buildings, dragon, wildlife] = await Promise.all([
-      assets.track(loadSurface(assets, data, q.textureSize, Math.min(8, gl.capabilities.getMaxAnisotropy()))), assets.track(Physics.create(data)), this.model(this.character), Buildings.load(assets, data),
+      assets.track(loadSurface(assets, data, q.textureSize, Math.min(8, gl.capabilities.getMaxAnisotropy()))), assets.track(Physics.create(data)), assets.track(CharacterModel.load(assets, this.character)), Buildings.load(assets, data),
       Dragon.load(assets, new Vector3(data.meta.landmarks.celestial[0], data.meta.landmarks.celestial[1] + 60, data.meta.landmarks.celestial[2])), Wildlife.load(assets, data, q.furShells),
     ]);
     this.hud.progress(0.9, 'Menanam hutan'); await frame();
@@ -94,21 +96,19 @@ export class Game {
     player.onRespawn = () => { rig.snap(); this.hud.toast('Lautan awan mengembalikanmu ke tepi'); };
     this.scene.add(terrain.group, forest.trees.group, forest.shrubs.group, forest.impostors.group, grass.group, rocks.group, buildings.group, dragon.group, wildlife.group, mine.group, lands.group, model.root);
     this.overlay.add(water.group, new Particles(this.pipe).group);
-    const adventure = new Adventure({ scene: this.scene, overlay: this.overlay, camera: this.camera, gl, assets, pipe: this.pipe, data, physics, buildings, mine, lands, player, forest, wood: timber, input: this.input, toast: (s) => this.hud.toast(s), snap: () => rig.snap(), menu: (open) => this.menu(open), atlas: () => this.hud.atlas, pause: () => this.pause(), playing: () => this.mode === 'play' }); adventure.character = this.character;
+    const adventure = new Adventure({ scene: this.scene, overlay: this.overlay, camera: this.camera, gl, assets, pipe: this.pipe, data, physics, buildings, mine, lands, player, forest, wood: timber, input: this.input, toast: (s) => this.hud.toast(s), snap: () => rig.snap(), menu: (open) => this.menu(open), atlas: () => this.hud.atlas, pause: () => this.pause(), playing: () => this.mode === 'play' }); adventure.choose(this.character, false);
     this.world = { data, terrain, forest, grass, rocks, buildings, water, dragon, wildlife, sun: new SunField(data), physics, player, rig, mine, lands, adventure };
     this.hud.attach(data); this.hud.progress(0.95, 'Menyiapkan cahaya'); await frame();
     this.world.rig.update(0, this.input, player); for (let i = 0; i < 40; i++) terrain.update(this.camera.position, 40);
     adventure.warm(); this.mode = 'title'; this.hud.mode('title'); this.last = performance.now(); gl.setAnimationLoop((t) => this.frame(t)); assets.onProgress = () => undefined;
   }
 
-  private model(id: CharacterId) { let p = this.models.get(id); if (!p) { p = CharacterModel.load(this.assets, id); this.models.set(id, p); } return p; }
-
   private async choose(id: CharacterId) {
     if (!this.world || id === this.character) return;
-    this.character = id; localStorage.setItem('jade.character', id); this.hud.character(id); this.hud.busy(true);
-    try { const m = await this.model(id); if (this.character !== id) return; const p = this.world.player; this.scene.remove(p.model.root); this.scene.add(m.root); p.setModel(m); this.world.adventure.choose(id, this.mode !== 'title'); }
-    catch { this.hud.toast('Karakter gagal dimuat'); this.models.delete(id); }
-    finally { this.hud.busy(false); }
+    const old = this.world.player.model, was = this.worn; this.character = id; localStorage.setItem('jade.character', id); this.hud.character(id); this.hud.busy(true);
+    try { const m = await CharacterModel.load(this.assets, id); if (this.character !== id) { m.dispose(); this.assets.release(id, true); return; } const p = this.world.player; await this.gl.compileAsync(m.root, this.camera, this.scene).catch(() => undefined); this.scene.remove(old.root); this.scene.add(m.root); p.setModel(m); this.worn = id; old.dispose(); this.assets.release(was, true); this.world.adventure.choose(id, this.mode !== 'title'); }
+    catch { this.hud.toast('Karakter gagal dimuat'); if (this.character === id) { this.character = this.worn; this.hud.character(this.worn); localStorage.setItem('jade.character', this.worn); } }
+    finally { if (this.character === this.worn) this.hud.busy(false); }
   }
 
   private setQuality(n: QualityName) {
@@ -124,7 +124,7 @@ export class Game {
 
   private key(code: string) {
     if (this.mode === 'loading') return;
-    const c = CHARACTERS[Number(/^Digit(\d)$/.exec(code)?.[1] ?? 0) - 1]; if (c) void this.choose(c.id);
+    const c = CHARACTERS[(Number(/^Digit(\d)$/.exec(code)?.[1] ?? -1) + 9) % 10]; if (c) void this.choose(c.id);
     if (this.mode === 'play' && this.world.adventure.press(code)) return;
     if (code === 'KeyH') this.hud.toggle();
     if (code === 'Escape' || code === 'KeyP') { if (this.mode === 'play') this.pause(); else if (this.mode === 'pause' && code === 'KeyP') this.play(); }
@@ -154,7 +154,8 @@ export class Game {
 
   private titleCamera(dt: number) {
     this.orbit += dt; const p = this.world.player, a = 0.62 + Math.sin(this.orbit * 0.12) * 0.22; p.yaw = 0; p.model.root.rotation.y = 0;
-    this.camera.position.set(p.position.x + Math.sin(a) * 3.3, p.position.y + 1.42, p.position.z + Math.cos(a) * 3.3); this.camera.lookAt(p.position.x + Math.cos(a) * 0.3, p.position.y + 1.12, p.position.z - Math.sin(a) * 0.3); this.camera.updateMatrixWorld();
+    // the list of characters is on the left, so the chosen one stands to the right of it
+    const k = Math.min(1.4, Math.max(1, p.model.hip / 0.95)), d = 3.5 * k, s = -0.42 * this.camera.aspect * k; this.camera.position.set(p.position.x + Math.sin(a) * d, p.position.y + 1.42 * k, p.position.z + Math.cos(a) * d); this.camera.lookAt(p.position.x + Math.cos(a) * s, p.position.y + 1.08 * k, p.position.z - Math.sin(a) * s); this.camera.updateMatrixWorld();
   }
 
   render() {

@@ -57,6 +57,18 @@ def islands(lab, e, name):
     m = lab == name; k = e[m[e].all(1)]; _, c = connected_components(coo_matrix((np.ones(len(k)), (k[:, 0], k[:, 1])), (len(lab),) * 2)); return m & (c != np.bincount(c[m]).argmax())
 
 
+def tidy(lab, e, names, share=.2):
+    """Gives small patches of a label to whatever surrounds them; separate pieces of the mesh stay."""
+    lab = lab.copy(); out = e[lab[e[:, 0]] != lab[e[:, 1]]]
+    for name in names:
+        m = lab == name
+        if not m.any(): continue
+        k = e[m[e].all(1)]; c = connected_components(coo_matrix((np.ones(len(k)), (k[:, 0], k[:, 1])), (len(lab),) * 2))[1]; size = np.bincount(c[m]); big = size.max(); a = np.r_[out, out[:, ::-1]]; a = a[m[a[:, 0]] & ~m[a[:, 1]]]
+        for i in np.unique(c[a[:, 0]]):
+            if size[i] < big * share: v, q = np.unique(lab[a[c[a[:, 0]] == i, 1]], return_counts=True); lab[m & (c == i)] = v[q.argmax()]
+    return lab
+
+
 def skeleton(J):
     b = [('root', None, None, None), ('hips', 'root', J['hips'], J['spine']), ('spine', 'hips', J['spine'], J['chest']), ('chest', 'spine', J['chest'], J['neck']), ('neck', 'chest', J['neck'], J['head']), ('head', 'neck', J['head'], J['top'])]
     return b + [(f'{k}.{s}', p if p in ('chest', 'hips') else f'{p}.{s}', J[f'{k}.{s}'], J[f'{END[k]}.{s}']) for s in 'LR' for k, p in PAR.items()]
@@ -69,7 +81,7 @@ def relax(w, es, hold):
     return w / w.sum(1, keepdims=True)
 
 
-def build(name, V, F, UV, w, bones, T, J, parts, tex_in, src, out, work, mode, prop=None):
+def build(name, V, F, UV, w, bones, T, J, parts, tex_in, src, out, work, mode, prop=None, kit=None, weapon=None, slide=0, custom=None):
     """Creates the armature and skinned meshes, authors the clips and exports. parts: {mesh name: (face mask, double sided)}; mode: rest | preview | anims | static (no clips)."""
     os.makedirs(work, exist_ok=True); bl.reset(); arm_d = bpy.data.armatures.new('Rig'); arm = bpy.data.objects.new(name, arm_d); bpy.context.collection.objects.link(arm); bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='EDIT')
     for nm, p, a, b in bones:
@@ -89,7 +101,7 @@ def build(name, V, F, UV, w, bones, T, J, parts, tex_in, src, out, work, mode, p
     if mode == 'rest':
         pal = np.random.default_rng(3).random((len(bones), 3)); bl.mesh('W', T(V) + [1.4, 0, 0], F, None, bl.material('w', vcol=True), colors=np.c_[w @ pal, np.ones(len(V))]); bl.render(f'{work}/rest.png', [(0, 4), (180, 4), (90, 4)], target=(.7, 0, .9), dist=5.4, size=(900, 860), samples=10); return
     if mode == 'static': bl.export(out, [arm] + objs, anim=False, apply=False); print('size', os.path.getsize(out)); return
-    HD = lambda q: T(J[HDM[q.split('.')[0]] + (q[-2:] if q[-2:] in ('.L', '.R') else '')]); print('clips', len(author(arm, HD, src, prop)))
+    HD = lambda q: T(J[HDM[q.split('.')[0]] + (q[-2:] if q[-2:] in ('.L', '.R') else '')]); print('clips', len(custom(arm, HD) if custom else author(arm, HD, src, prop, kit, weapon, slide)))
     if mode == 'preview':
         ims = []
         for n_, f_, az in (('idle', 10, 20), ('idle', 10, 200), ('walk', 8, 60), ('walk', 24, 60), ('run', 5, 110), ('run', 14, 60), ('jump', 8, 30), ('fall', 6, 160), ('swim', 10, 110), ('tread', 6, 20)):

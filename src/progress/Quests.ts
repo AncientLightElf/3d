@@ -10,7 +10,7 @@ export const QUESTS: readonly Quest[] = [
   { title: 'Roh ekor sembilan', text: 'Temui Shirayume di Spirit Spring', on: 'talk:shirayume', need: 1, place: 'shirayume', xp: 60, stones: 3 },
   { title: 'Ksatria di Gerbang Kabut', text: 'Kalahkan Ksatria Wyrm', on: 'kill:wyrm', need: 1, place: 'westGate', xp: 220, stones: 8 },
   { title: 'Raja iblis bertanduk', text: 'Kalahkan Krovath di Quiet Court', on: 'kill:krovath', need: 1, place: 'eastCourt', xp: 420, stones: 14 },
-  { title: 'Gerhana ungu', text: 'Terbang ke Celestial Peak dan kalahkan Nyxarion', on: 'kill:nyxarion', need: 1, place: 'celestial', xp: 900, stones: 40 },
+  { title: 'Gerhana ungu', text: 'Terbang ke Celestial Peak dengan pedang atau tunggangan jinak, lalu kalahkan Nyxarion', on: 'kill:nyxarion', need: 1, place: 'celestial', xp: 900, stones: 40 },
   { title: 'Legenda lembah', text: 'Laporkan kemenanganmu kepada penjaga sekte', on: 'talk:paladin', need: 1, place: 'paladin', xp: 200, stones: 10 },
   { title: 'Menetap di lembah', text: 'Tebang pohon untuk mendapatkan kayu', on: 'chop', need: 5, place: '', xp: 80, stones: 2 },
   { title: 'Atap sendiri', text: 'Bangun rumah lewat menu Bangun', on: 'build:rumah', need: 1, place: '', xp: 160, stones: 6 },

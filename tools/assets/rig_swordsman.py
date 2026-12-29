@@ -74,11 +74,11 @@ w = w * (1 - k[:, None]) + sw * k[:, None]; w[charm] = 0; w[charm, ix('hips')] =
 w = scan.relax(w, e[~severed(e[:, 0], e[:, 1])], blade | charm)
 
 
-def hold(clip, Wm, rest):
+def hold(clip, Wm, rest, pose=None):
     """The sword follows the hand but its blade is kept clear of the ground and the legs."""
     B = np.array(Wm['hand.R']) @ np.array(rest['hand.R']).T @ np.array(rest['blade']); d = np.array(rest['blade'])[:, 1]; body = np.array(Wm['chest']) @ np.array(rest['chest']).T; yaw = np.array(Matrix.Rotation(np.arctan2(body[1, 0], body[0, 0]), 3, 'Z'))
     want = yaw @ {'run': np.array([-.50, .80, -.18]), 'walk': np.array([-.42, -.50, -.76]), 'idle': np.array([-.42, -.50, -.76]), 'swim': np.array([-.35, .92, .0]), 'jump': np.array([-.75, .45, -.45]), 'fall': np.array([-.75, .45, -.45]), 'tread': np.array([-.6, .3, -.7])}.get(clip, d); q = Vector(d).rotation_difference(Vector(want)).to_matrix(); Wm['blade'] = np.array(q) @ np.array(rest['blade'])
 
 
 isb = blade[F].sum(1) >= 2
-scan.build('Swordsman', V, F, UV, w, bones, T, J, {'Body': (~isb, True), 'Sword': (isb, False)}, TEX, SRC, OUT, WORK, MODE, hold)
+scan.build('Swordsman', V, F, UV, w, bones, T, J, {'Body': (~isb, True), 'Sword': (isb, False)}, TEX, SRC, OUT, WORK, MODE, hold, 'sword', 'blade')

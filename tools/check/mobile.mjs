@@ -20,7 +20,7 @@ for (const [name, width, height] of [['landscape', 844, 390], ['portrait', 390, 
   check('swiping turns the camera and the stick lets go', turned.yaw < -0.1 && !turned.stick.x && !turned.stick.y, turned);
   await tap("[data-key='KeyI']"); const open = await page.evaluate(() => T.a.panel.open); await tap('.panel-close'); check('the bag opens and closes', open && await page.evaluate(() => !T.a.panel.open && T.g.input.enabled), {});
   await page.waitForTimeout(250); await tap("[data-touch='attack']"); check('attack button', await page.evaluate(async () => { await T.run(0.2); return T.p.busy; }), {});
-  await tap('#skills .slot:nth-child(4)'); check('flight button', await page.evaluate(async () => { await T.run(1); return T.p.flying; }), {});
+  await tap('#skills .slot:nth-child(5)'); check('flight button', await page.evaluate(async () => { await T.run(1); return T.p.flying; }), {});
   check('no runtime errors', errors.length === 0, errors.slice(0, 4)); await context.close();
 }
 await browser.close(); console.log(`${results.filter(Boolean).length}/${results.length} passed`); process.exit(results.every(Boolean) ? 0 : 1);

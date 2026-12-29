@@ -1,8 +1,9 @@
 import type { AudioSettings, VoiceLanguage } from '../audio/Audio';
 import { QUALITY, type QualityName } from '../core/Quality';
-import { CHARACTERS, type CharacterId } from '../player/CharacterModel';
+import { CHARACTERS, type CharacterId } from '../player/roster';
 import type { WorldData } from '../world/WorldData';
 import { PLACES } from '../world/places';
+import { icon } from './icons';
 import { Minimap } from './Minimap';
 import { canFull, isFull, stage, toggleFull } from './stage';
 
@@ -20,7 +21,7 @@ export class Hud {
 
   constructor(ev: HudEvents, state: { character: CharacterId; quality: QualityName; sensitivity: number; audio: AudioSettings }) {
     for (const host of document.querySelectorAll<HTMLElement>('[data-characters]')) for (const c of CHARACTERS) {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'choice'; b.dataset.character = c.id; b.textContent = c.label; b.onclick = () => ev.character(c.id); host.append(b);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'choice'; b.dataset.character = c.id; b.innerHTML = `${icon(c.icon)}<b>${c.label}</b><small>${c.role}</small>`; b.onclick = () => ev.character(c.id); host.append(b);
     }
     this.character(state.character);
     // three turns of the compass so the strip never runs out; 720 px per turn
@@ -51,6 +52,6 @@ export class Hud {
     $('clock').textContent = `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor((hour % 1) * 60)).padStart(2, '0')}`;
     $('strip').style.transform = `translateX(${((((camYaw / (Math.PI * 2)) % 1) + 1) % 1) * 720 + 360}px)`;
     let near = ''; for (const [k, [x, , z, r]] of Object.entries(data.meta.landmarks)) if (PLACES[k] && Math.hypot(x - p.x, z - p.z) < Math.max(r * 1.4, 26)) near = PLACES[k];
-    if (near !== this.place) { this.place = near; $('place').textContent = near || 'Jade Spirit Valley'; if (near) this.toast(near); }
+    if (near !== this.place) { this.place = near; $('place').textContent = near || 'Jade Spirit Valley'; if (near && document.body.dataset.mode === 'play') this.toast(near); }
   }
 }

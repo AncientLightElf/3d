@@ -5,7 +5,7 @@ import { parseAudio } from '../src/audio/Audio';
 import { LINES } from '../src/audio/lines';
 import { FOES } from '../src/combat/moves';
 import { PEOPLE } from '../src/npc/Cast';
-import { CHARACTERS } from '../src/player/CharacterModel';
+import { CHARACTERS } from '../src/player/roster';
 import { Cultivation, MAX_LEVEL, NEW_SAVE, parseSave, stonesFor } from '../src/progress/Cultivation';
 import { CROPS, DROPS, FISH, isItem, PIECES, RECIPES, roll } from '../src/progress/Items';
 import { advance, QUESTS } from '../src/progress/Quests';

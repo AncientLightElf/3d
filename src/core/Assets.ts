@@ -2,6 +2,8 @@ import { type Mesh, type MeshStandardMaterial, type Object3D, Texture, SRGBColor
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
+const FULL = 4096;
+
 /** Central loader with progress reporting. Paths are relative to the deployed base URL. */
 export class Assets {
   private gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -10,8 +12,7 @@ export class Assets {
   private total = 0;
   /** Largest texture kept for streamed creatures; phones run out of memory with 2K sets. */
   creatureTexture = 4096;
-  /** Playable characters: always full size, never freed. */
-  readonly keep = new Set(['maiden', 'swordsman', 'fenwillow']);
+  private users = new Map<string, number>();
   onProgress: (ratio: number) => void = () => undefined;
 
   url(path: string) { return `${import.meta.env.BASE_URL}${path}`; }
@@ -22,16 +23,18 @@ export class Assets {
     return p;
   }
 
-  /** Loads a model outside the progress count, shrinking its textures when asked to. */
-  creature(name: string): Promise<GLTF> {
-    if (this.keep.has(name)) return this.model(name);
-    let p = this.cache.get(name);
-    if (!p) { p = this.gltf.loadAsync(this.url(`assets/models/${name}.glb`)).then(async (g) => { await shrink(g.scene, this.creatureTexture); return g; }); this.cache.set(name, p); p.catch(() => this.cache.delete(name)); }
-    return p;
+  /** Copies of the same model share one load; the player's own copy keeps its full textures. */
+  private key(name: string, full: boolean) { return full && this.creatureTexture < FULL ? `${name}@full` : name; }
+
+  /** Loads a model outside the progress count, shrinking its textures when asked to. Every call must be paired with a release. */
+  creature(name: string, full = false): Promise<GLTF> {
+    const k = this.key(name, full); this.users.set(k, (this.users.get(k) ?? 0) + 1); let p = this.cache.get(k);
+    if (!p) { p = this.gltf.loadAsync(this.url(`assets/models/${name}.glb`)).then(async (g) => { await shrink(g.scene, full ? FULL : this.creatureTexture); return g; }); this.cache.set(k, p); p.catch(() => this.cache.delete(k)); }
+    p.catch(() => this.users.set(k, (this.users.get(k) ?? 1) - 1)); return p;
   }
 
-  /** Frees a model that is no longer on screen. */
-  release(name: string) { if (this.keep.has(name)) return; const p = this.cache.get(name); if (!p) return; this.cache.delete(name); void p.then((g) => { for (const m of meshes(g.scene)) { m.geometry.dispose(); for (const t of textures(m.material as MeshStandardMaterial)) { t.dispose(); (t.image as { close?: () => void } | null)?.close?.(); } } }).catch(() => undefined); }
+  /** Gives back one copy; the model is freed with the last one. */
+  release(name: string, full = false) { const k = this.key(name, full), n = (this.users.get(k) ?? 1) - 1; this.users.set(k, n); const p = this.cache.get(k); if (n > 0 || !p) return; this.cache.delete(k); void p.then((g) => { for (const m of meshes(g.scene)) { m.geometry.dispose(); for (const t of textures(m.material as MeshStandardMaterial)) { t.dispose(); (t.image as { close?: () => void } | null)?.close?.(); } } }).catch(() => undefined); }
 
   buffer(path: string): Promise<ArrayBuffer> {
     return fetch(this.url(path)).then((r) => { if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r.arrayBuffer(); });

@@ -8,7 +8,7 @@ Semua file yang dibutuhkan sudah ada di repo. Tidak ada yang perlu diunduh untuk
 | --- | --- | --- | --- |
 | `maiden.glb` | Miko pemanah, model dari pemilik project (`w3-09_sf.glb`) | File unggahan | **Belum diketahui, lihat catatan** |
 | `swordsman.glb` | Pendekar berambut putih, model dari pemilik project (`w3-27_sf.glb`) | File unggahan | **Belum diketahui, lihat catatan** |
-| `fenwillow.glb` | Penyihir, karakter main | [FENWILLOW / The Meadowlight Wanderer](https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275), 6 (Atahan3D) | CC BY 4.0 |
+| `fenwillow.glb` | Biksu bertongkat, karakter main | [FENWILLOW / The Meadowlight Wanderer](https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275), 6 (Atahan3D) | CC BY 4.0 |
 | `krovath.glb`, `iblis.glb` | Bos Krovath dan prajurit iblis (versi ringan) | [KROVATH / The Bloodhorn Tyrant](https://sketchfab.com/3d-models/krovath-the-bloodhorn-tyrant-cb688ce878fb43049c826d0fc18f2bcf), Atahan3D | CC BY 4.0 |
 | `wyrm.glb` | Bos Ksatria Wyrm | [DRAGON NEMESIS / The Infernal Wyrm](https://sketchfab.com/3d-models/dragon-nemesis-the-infernal-wyrm-e2d20f8953f244bdb9df97e1b5ae1f1c), Atahan3D | CC BY 4.0 |
 | `nyxarion.glb` | Bos terakhir | [NYXARION NEMESIS / The Violet Eclipse](https://sketchfab.com/3d-models/nyxarion-nemesis-the-violet-eclipse-e6c60be90b8c48b9b8d45b38aa71f9cf), Atahan3D | CC BY 4.0 |
@@ -28,6 +28,7 @@ Semua file yang dibutuhkan sudah ada di repo. Tidak ada yang perlu diunduh untuk
 | `shark.glb` | Hiu danau | [Jaws - Stylized 3D Model](https://sketchfab.com/3d-models/jaws-stylized-3d-model-19947a1575874037a541944885346182), AnimalMesh 3D | **CC BY-NC 4.0, dilarang untuk komersial** |
 | `alligator, bear, buffalo, hyena, lioness, moose (.glb)` | Hewan savana, rawa, dan hutan | [ULTIMATE ANIMAL PACK /100 ANIMALS / 50% OFF](https://sketchfab.com/3d-models/ultimate-animal-pack-100-animals-50-off-aaa579e037ee47c5b89df5d5f7a7e35a), WildMesh 3D | **CC BY-NC 4.0, dilarang untuk komersial** |
 | `darkelf.glb` | Penjaga Pohon Dunia | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
+| `assassin.glb` | Elf Bayangan, karakter main (model yang sama dengan `darkelf.glb`, rig belati) | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
 | `durnhelm.glb` | Bos Raja Penempa dan prajurit dwarf | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
 | `exorcist.glb` | Yan Hua, Sekte Hehuan | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
 | `morvessa.glb` | Bos Ratu Mawar Duri | ZIP unggahan pemilik project | **Belum diketahui, lihat catatan** |
@@ -71,10 +72,10 @@ Heightmap 4096 × 4096 m, 64 tile, dibuat oleh `tools/world/gen_terrain.py` (noi
 
 ## Mengganti atau menambah karakter
 
-Simpan GLB di `public/assets/models/<id>.glb`, lalu daftarkan `<id>` di `src/player/CharacterModel.ts` dan beri jurus di `src/combat/arsenal.ts`. Syaratnya:
+Simpan GLB di `public/assets/models/<id>.glb`, lalu daftarkan `<id>` di `src/player/roster.ts` dan beri jurus di `src/combat/styles/`. Syaratnya:
 
 - badan utuh, menghadap +Z, telapak kaki di y = 0, satuan meter;
-- punya rig dan clip `idle`, `walk`, `run`, `jump`, `fall`, `swim`, `tread`, `fly`, `combat`, `meditate`, `mine`, `roll`, `hit`, `death`, serta clip serangan yang dipakai jurusnya di `src/combat/arsenal.ts`;
+- punya rig dan clip `idle`, `walk`, `run`, `jump`, `fall`, `swim`, `tread`, `fly`, `combat`, `meditate`, `mine`, `roll`, `hit`, `death`, serta clip serangan yang dipakai jurusnya di `src/combat/styles/` (`node tools/check/adventure.mjs <url> fight:<id>` melaporkan clip yang hilang);
 - opsional: tulang `hair*_0..n`, `skirt*_0..n`, `sleeve*_0..n`, `drape*_0..n` untuk simulasi kain dan rambut.
 
 Untuk model tanpa rig, jalankan `tools/assets/decimate.py` lalu buat skrip rig seperti `tools/assets/rig_swordsman.py`. Rig untuk keenam model Sketchfab dibuat oleh `tools/assets/rig_cast.py`. Langkah umumnya ada di `tools/assets/scan.py`; posisi sendi harus diukur untuk setiap model.

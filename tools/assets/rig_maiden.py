@@ -102,11 +102,13 @@ w = scan.relax(w, e[(dark[e[:, 0]] == dark[e[:, 1]]) & ~severed(e[:, 0], e[:, 1]
 TILT = {'run': 38, 'swim': 80, 'fall': 25, 'jump': 25, 'walk': 14, 'roll': 60}
 
 
-def hold_bow(clip, Wm, rest):
+def hold_bow(clip, Wm, rest, pose=None):
     """The bow keeps its own upright orientation instead of following the wrist."""
+    if clip in ('kneelshot', 'backshot', 'spinshot'): Wm['bow'] = pose.get('turned', np.eye(3)) @ np.array(Matrix.Rotation(math.radians(-90), 3, 'Z')) @ rest['bow']; return
+    if clip == 'bowhit': Wm['bow'] = np.array(Wm['hand.L']) @ np.array(rest['hand.L']).T @ rest['bow']; return
     if clip == 'shoot': Wm['bow'] = np.array(Matrix.Rotation(math.radians(-90), 3, 'Z')) @ rest['bow']; return
     h = Wm['chest'] @ rest['chest'].T; Wm['bow'] = np.array(Matrix.Rotation(math.atan2(h[1, 0], h[0, 0]), 3, 'Z') @ Matrix.Rotation(math.radians(TILT.get(clip, 6)), 3, 'X')) @ rest['bow']
 
 
 isb = bow[F].sum(1) >= 2
-scan.build('Maiden', V0, F, UV, w, bones, T, J, {'Body': (~isb, True), 'Bow': (isb, False)}, TEX, SRC, OUT, WORK, MODE, hold_bow)
+scan.build('Maiden', V0, F, UV, w, bones, T, J, {'Body': (~isb, True), 'Bow': (isb, False)}, TEX, SRC, OUT, WORK, MODE, hold_bow, 'archer')

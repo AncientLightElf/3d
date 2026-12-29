@@ -3,16 +3,18 @@ import { Audio } from '../audio/Audio';
 import { LINES } from '../audio/lines';
 import { Arena } from '../combat/Arena';
 import { STYLES, type Cast } from '../combat/arsenal';
-import type { Foe } from '../combat/Foe';
+import type { Foe, FoeKind } from '../combat/Foe';
+import { FOES } from '../combat/moves';
 import type { Assets } from '../core/Assets';
 import type { Input } from '../core/Input';
 import { clamp, damp } from '../core/math';
+import { Ancestor } from '../fx/Ancestor';
 import { Effects, type Fx, type Trail } from '../fx/Effects';
 import { swordShape } from '../fx/shapes';
 import type { Elder } from '../npc/Cast';
-import type { Puppet } from '../npc/Puppet';
 import type { Physics } from '../physics/Physics';
-import type { CharacterId } from '../player/CharacterModel';
+import type { CharacterModel } from '../player/CharacterModel';
+import { character, ROLL, type CharacterId } from '../player/roster';
 import type { Player } from '../player/Player';
 import { Cultivation, parseSave, PERKS, REALMS, realmOf, SECTS, title } from '../progress/Cultivation';
 import { def, roll, type ItemId, type Piece, type Recipe } from '../progress/Items';
@@ -32,9 +34,10 @@ import { Ambience } from './Ambience';
 import { Life, type Work } from './Life';
 import { Realm } from './Realm';
 import { screen } from './screens';
+import { Steed } from './Steed';
 
 const SAVE = 'jade.save', UP = new Vector3(0, 1, 0);
-const NAMES: Record<CharacterId, string> = { maiden: 'Miko', swordsman: 'Pendekar', fenwillow: 'Fenwillow' };
+const SKILL_KEYS = ['KeyQ', 'KeyR', 'KeyF', 'KeyG'];
 /** Subtitles of bosses without recorded voices. */
 const CRIES: Record<string, string> = {
   durnhelm_taunt: 'Siapa yang berani menyentuh tungku leluhurku?', durnhelm_die: 'Apinya padam. Tempaanmu lebih keras.', thragmor_taunt: 'GRAAH! Daging segar masuk ke bentengku!', thragmor_die: 'Kau... kepala suku sekarang.', morvessa_taunt: 'Mawarku haus. Darahmu akan membuatnya mekar.', morvessa_die: 'Bahkan duri pun bisa layu.', naga_taunt: 'Sssss. Rawa ini punya penunggu.', naga_die: 'Air rawa kembali tenang.',
@@ -53,7 +56,7 @@ export class Adventure {
   readonly realm: Realm;
   readonly life: Life;
   readonly panel: Panel;
-  readonly cooldowns = [0, 0, 0];
+  readonly cooldowns = [0, 0, 0, 0];
   character: CharacterId = 'maiden';
   marker: Vector3 | null = null;
   private combo = 0;
@@ -61,6 +64,12 @@ export class Adventure {
   private wait = 0;
   private glide: Group;
   private mounted = 0;
+  private steed: Steed | null = null;
+  private saddling = false;
+  private ancestor: Ancestor | null = null;
+  private power: { fx: Fx; color: number } | null = null;
+  /** Seconds since the last blow, for putting the sword away. */
+  private rested = 99;
   private streak: Trail | null = null;
   private aura: Fx | null = null;
   private dig: { job: Work; t: number; hit: boolean } | null = null;
@@ -87,15 +96,16 @@ export class Adventure {
     this.arena = new Arena(player, this.fx, this.audio, this.soul, data, d.physics, d.buildings, d.lands, {
       number: (p, t, k) => { this.hud.number(p, t, k); if (k === 'hurt') this.hud.hurt(); }, killed: (f) => this.killed(f), fallen: () => this.fall(),
       taunt: (f) => { this.audio.play(f.type.boss ? 'roar' : 'growl', f.position, f.type.boss ? 1.4 : 0.9); if (f.type.boss) this.cry(f, 'taunt', 3); },
-      enraged: (f) => { this.audio.play('roar', f.position, 1.6); this.fx.shake = 1.2; this.fx.spawn('ring', { at: f.position.clone().setY(f.position.y + 0.3), scale: 14, life: 1, color: 0xff3355, power: 3 }); if (f.type.kind === 'nyxarion') this.speak('nyxarion_phase', f.type.label, 4); this.hud.announce('Murka', `${f.type.label} mengamuk`); }, animate: (f, dt) => this.poseBoss(f, dt),
+      enraged: (f) => { this.audio.play('roar', f.position, 1.6); this.fx.shake = 1.2; this.fx.spawn('ring', { at: f.position.clone().setY(f.position.y + 0.3), scale: 14, life: 1, color: 0xff3355, power: 3 }); if (f.type.kind === 'nyxarion') this.speak('nyxarion_phase', f.type.label, 4); this.hud.announce('Murka', `${f.type.label} mengamuk`); }, 
+      evaded: () => this.evaded(), boosted: (b) => { this.audio.play('breakthrough', player.position, 0.6); if (b.rage) this.ancestor?.rise(player.position, player.yaw); },
     });
     const lm = data.meta.landmarks; for (const [k, v] of Object.entries(lm)) this.spots.set(k, new Vector3(v[0], data.coarseHeight(v[0], v[2]), v[2]));
     const show = async (o: Object3D) => { await d.gl.compileAsync(o, d.camera, d.scene).catch(() => undefined); d.scene.add(o); };
     this.realm = new Realm(d.assets, data, d.buildings, d.lands, this.arena, show, (o) => d.scene.remove(o)); this.ambience = new Ambience(this.fx, d.lands, data);
     this.life = new Life({ arena: this.arena, data, physics: d.physics, buildings: d.buildings, forest: d.forest, lands: d.lands, realm: this.realm, camera: d.camera, wood: d.wood, scene: d.scene, give: (id, n) => this.give(id, n), event: (e) => this.event(e), toast: d.toast, save: () => this.save(), rebuilt: () => { this.ambience.prune(); this.settle(); } }); d.scene.add(this.life.root);
     this.panel = new Panel((t) => screen(this, t), (open) => d.menu(open), () => { const map = d.atlas(); return map && { map, data, at: { x: player.position.x, z: player.position.z, yaw: player.yaw }, marker: this.marker, found: new Set(this.soul.state.found), travel: (k) => void this.travel(k) }; });
-    this.spots.set('paladin', this.realm.open(this.spots.get('spawn')!.clone().lerp(this.spots.get('pavilion')!, 0.13), 0, 5)); this.spots.set('shirayume', this.realm.open(this.spots.get('spiritSpring')!, 4, 8)); this.settle();
-    this.glide = this.buildSword(); d.scene.add(this.glide); player.onMount = (up) => { this.audio.play('mount', player.position); this.fx.spawn('ring', { at: player.position.clone(), scale: 3, life: 0.5, color: 0x7fd6ff }); if (up) { this.streak = this.fx.trail(0x66d0ff, 0.55, 34); this.speak(`${this.character}_fly`, NAMES[this.character], 1, 60); } else { this.streak?.end(); this.streak = null; } };
+    this.spots.set('awan', this.realm.open(this.spots.get('spiritSpring')!.clone().add(new Vector3(38, 0, 26)), 0, 9)); this.spots.set('paladin', this.realm.open(this.spots.get('spawn')!.clone().lerp(this.spots.get('pavilion')!, 0.13), 0, 5)); this.spots.set('shirayume', this.realm.open(this.spots.get('spiritSpring')!, 4, 8)); this.settle();
+    this.glide = this.buildSword(); d.scene.add(this.glide); player.onMount = (up) => { this.audio.play('mount', player.position); this.fx.spawn('ring', { at: player.position.clone(), scale: 3, life: 0.5, color: 0x7fd6ff }); if (up) { if (!player.steed) this.streak = this.fx.trail(0x66d0ff, 0.55, 34); this.speak(`${this.character}_fly`, this.name, 1, 60); } else { this.streak?.end(); this.streak = null; this.steed?.body.root.removeFromParent(); } };
     this.beacon = this.fx.spawn('pillar', { scale: [1.4, 90, 1.4], life: 1e9, color: 0xffcc66, power: 0.8 }); this.beacon.hold = 0.3;
     const g = this.fx.spawn('glow', { at: d.mine.heart, scale: 7, life: 1e9, color: 0x1fb8a0, core: 0x4ff0d0, power: 0.28 }); g.hold = 0.3; this.track();
   }
@@ -120,12 +130,18 @@ export class Adventure {
   speak(key: string, who: string, rank = 1, gap = 0) {
     const now = shared.uTime.value; if (gap && now - (this.spoken.get(key) ?? -1e3) < gap) return; this.spoken.set(key, now);
     const line = LINES[key]; if (!line) return; const guess = 1.4 + line.length * 0.065; if (rank >= 2 || !key.includes('skill')) this.hud.say(who, line, guess);
-    void this.audio.say(key, rank).then((s) => { if (s > 0) { if (rank >= 2 || !key.includes('skill')) this.hud.say(who, line, s + 0.6); const e = this.elders.find((x) => key.startsWith(x.id)); if (e) e.speaking = s; } });
+    void this.audio.say(key, rank).then((s) => { if (s > 0) { if (rank >= 2 || !key.includes('skill')) this.hud.say(who, line, s + 0.6); const e = /_(greet|idle|mined|demons|end)$/.test(key) && this.elders.find((x) => key.startsWith(x.id)); if (e) e.speaking = s; } });
   }
 
   private cry(f: Foe, what: 'taunt' | 'die', rank: number) { const k = `${f.type.kind}_${what}`; if (LINES[k]) this.speak(k, f.type.label, rank); else if (CRIES[k]) this.hud.say(f.type.label, CRIES[k], 3.4); }
 
-  choose(id: CharacterId, greet: boolean) { this.character = id; this.combo = 0; this.cooldowns.fill(0); this.hud.skills(STYLES[id].skills); this.pick = null; if (greet) this.speak(`${id}_select`, NAMES[id], 2); this.audio.preload([1, 2, 3].map((n) => `${id}_skill${n}`)); }
+  /** The model of `id` is already in the scene. */
+  choose(id: CharacterId, greet: boolean) {
+    const c = character(id), p = this.d.player; this.character = id; this.combo = 0; this.cooldowns.fill(0); this.arena.boon = this.arena.ward = null; this.arena.armour = c.guard ?? 0; this.hud.skills(STYLES[id].skills, !!c.sword); this.stopDig(); if (p.flying) p.dismount();
+    if (id === 'shirayume' && !this.ancestor) void Ancestor.load(this.d.assets, this.d.pipe).then((x) => { this.ancestor = x; this.d.overlay.add(x.root); }).catch(() => undefined);
+    if (greet) this.speak(`${id}_select`, c.name, 2); this.audio.preload([1, 2, 3, 4].map((n) => `${id}_skill${n}`));
+  }
+  private get name() { return character(this.character).name; }
   start() { this.audio.start(); this.choose(this.character, true); }
 
   // --- story ---------------------------------------------------------------
@@ -164,6 +180,7 @@ export class Adventure {
     this.soul.gain(f.type.xp); this.audio.play(f.type.boss ? 'explosion' : 'burst', f.position); const at = f.chest(new Vector3()); if (f.type.stones) this.drop(at, f.type.stones, f.type.kind === 'nyxarion'); else if (Math.random() < 0.5) this.drop(at, 1);
     const st = this.soul.state; st.kills[f.type.kind] = (st.kills[f.type.kind] ?? 0) + 1; if (st.sect === 'demon') this.soul.heal(0.08); for (const [id, n] of roll(f.type.kind, this.soul.luck)) this.give(id, n);
     if (f.type.boss) { this.cry(f, 'die', 4); this.hud.announce('Penguasa tumbang', f.type.label); this.fx.spawn('pillar', { at: at.clone().setY(at.y + 14), scale: [3, 30, 3], life: 2, color: 0xffd080 }); if (f.type.kind === 'nyxarion') this.arena.after(4, () => st.quest === FINALE && this.speak('paladin_end', 'Penjaga Sekte Pedang Langit', 3)); }
+    if (f.type.boss || (Math.random() < 0.4 && !this.arena.foes.some((x) => x.alive && x.fighting))) this.arena.after(f.type.boss ? 3 : 0.7, () => this.arena.alive && this.speak(`${this.character}_win`, this.name, 1, f.type.boss ? 0 : 50));
     this.event(`kill:${f.type.kind}`);
   }
 
@@ -199,7 +216,7 @@ export class Adventure {
     this.ceremony = 3.2; p.frozen = true; p.sitting = true; p.invulnerable = 5; const at = p.position.clone(), realm = realmOf(this.soul.state.level) !== realmOf(this.soul.state.level + 1), color = realm ? 0xffc850 : 0x58f0c8; this.audio.play('breakthrough', at, 1.2);
     for (let i = 0; i < 3; i++) this.fx.spawn('circle', { at: at.clone().setY(at.y + 0.12 + i * 1.6), scale: 4.4 - i * 1.1, life: 3.6, color, power: 2 }); this.fx.spawn('pillar', { at: at.clone().setY(at.y + 19), scale: [1.8, 40, 1.8], life: 3.6, color, power: 2.4 });
     if (realm) for (let i = 0; i < 7; i++) this.arena.after(0.5 + i * 0.32, () => { const q = i * 2.4, g = at.clone().add(new Vector3(Math.sin(q) * (i === 6 ? 0 : 3.2), 0, Math.cos(q) * (i === 6 ? 0 : 3.2))); this.fx.bolt(g.clone().add(new Vector3(3, 32, 2)), g, 0xb8a0ff, 2.6, 0.45); this.audio.play('thunder', g); this.fx.shake = Math.min(1.2, this.fx.shake + 0.5); this.fx.burst(g, 24, { color: 0xb8a0ff, speed: 9, life: 0.7, size: 0.12, up: 1 }); });
-    this.arena.after(2.7, () => { const r = this.soul.breakthrough(); p.frozen = false; p.sitting = false; if (!r) return; this.fx.spawn('ring', { at: at.clone().setY(at.y + 0.4), scale: 15, life: 1.1, color, power: 3 }); this.fx.spawn('blast', { at: at.clone().setY(at.y + 1), scale: 4, life: 0.8, color }); this.fx.burst(at.clone().setY(at.y + 1), 160, { color, speed: 12, life: 1.8, size: 0.16, up: 1 }); this.fx.shake = 1.2; this.audio.play('explosion', at, 0.6); this.arena.area(at, 9, 60); this.hud.announce(r.newRealm ? `Ranah ${REALMS[realmOf(this.soul.state.level)]}` : 'Terobosan berhasil', title(this.soul.state.level)); this.speak(`${this.character}_level`, NAMES[this.character], 2); this.event('level'); });
+    this.arena.after(2.7, () => { const r = this.soul.breakthrough(); p.frozen = false; p.sitting = false; if (!r) return; this.fx.spawn('ring', { at: at.clone().setY(at.y + 0.4), scale: 15, life: 1.1, color, power: 3 }); this.fx.spawn('blast', { at: at.clone().setY(at.y + 1), scale: 4, life: 0.8, color }); this.fx.burst(at.clone().setY(at.y + 1), 160, { color, speed: 12, life: 1.8, size: 0.16, up: 1 }); this.fx.shake = 1.2; this.audio.play('explosion', at, 0.6); this.arena.area(at, 9, 60); this.hud.announce(r.newRealm ? `Ranah ${REALMS[realmOf(this.soul.state.level)]}` : 'Terobosan berhasil', title(this.soul.state.level)); this.speak(`${this.character}_level`, this.name, 2); this.event('level'); });
   }
 
   // --- actions -------------------------------------------------------------
@@ -208,29 +225,49 @@ export class Adventure {
     if (this.panel.busy) { if (code === 'Escape') this.panel.back(); else { const t = TABS[code]; if (t) this.panel.toggle(t); } return true; }
     if (this.life.placing) { if (code === 'KeyR') { this.life.turn(); return true; } if (code === 'KeyX' || code === 'Escape') { this.life.cancel(); return true; } if (code === 'KeyE') { this.life.confirm(); return true; } }
     const tab = TABS[code]; if (tab) { if (this.arena.alive) this.panel.show(tab); return true; }
-    const p = this.d.player; if (!this.arena.alive || p.frozen) return false; const i = ['KeyQ', 'KeyR', 'KeyF'].indexOf(code);
+    const p = this.d.player; if (!this.arena.alive || p.frozen) return false; const i = SKILL_KEYS.indexOf(code);
     if (i >= 0) { this.skill(i); return true; }
     if (code === 'KeyX' || code === 'KeyT') { const t = code === 'KeyX' ? this.life.raze(p.position) : this.life.tame(p.position); if (t?.code === code) { t.run?.(); return true; } return false; }
-    if (code === 'KeyV') { if (p.flying) p.dismount(); else p.mount(); this.stopDig(); return true; }
-    if (code === 'KeyC') { if (p.sitting) p.sitting = false; else if (p.state === 'ground') { p.stopAct(); p.sitting = true; this.stopDig(); } else this.audio.play('denied'); return true; }
+    if (code === 'KeyV') { this.stopDig(); if (p.flying) p.dismount(); else void this.takeOff(); return true; }
+    if (code === 'KeyC') { if (p.sitting) p.sitting = false; else if (p.state === 'ground') { p.stopAct(); p.sitting = true; this.stopDig(); this.arena.after(1.2, () => p.sitting && this.ceremony <= 0 && this.speak(`${this.character}_rest`, this.name, 1, 45)); } else this.audio.play('denied'); return true; }
     if (code === 'KeyB') { this.breakthrough(); return true; }
     if (code === 'KeyE') { this.d.input.press('use'); this.arena.after(0.1, () => this.d.input.lift('use')); return true; }
     return false;
   }
 
-  private cast(reach: number): Cast {
-    const { player: p, camera } = this.d, a = this.arena; camera.getWorldDirection(this.dir); const foe = a.target(camera.position, this.dir, reach), aim = foe ? foe.chest(new Vector3()) : a.aimPoint(camera.position, this.dir, reach, new Vector3()), hand = p.position.clone().addScaledVector(UP, 1.32), dir = aim.clone().sub(hand).normalize(), yaw = Math.atan2(dir.x, dir.z); hand.add(this.tmp.set(dir.x, 0, dir.z).setLength(0.55)); p.turnTo(yaw); p.sitting = false; return { a, foe, aim, dir, hand, feet: p.position.clone(), yaw };
+  /** Only the swordsman rides his blade; everyone else calls a tamed flyer. */
+  private async takeOff() {
+    const p = this.d.player, s = this.soul.state; if (character(this.character).sword) { p.mount(); return; } if (this.saddling) return;
+    const flies = (k: string): k is FoeKind => Object.hasOwn(FOES, k) && !!FOES[k as FoeKind].fly, kind = flies(s.pet) ? s.pet : s.pets.findLast(flies);
+    if (!kind) { this.audio.play('denied'); this.pin('awan'); this.d.toast('Hanya Pendekar Pedang yang terbang di atas pedang. Jinakkan Rusa Awan di dekat Spirit Spring untuk terbang.'); return; }
+    this.saddling = true; try {
+      if (this.steed?.type.kind !== kind) { const t = FOES[kind], b = await this.realm.borrow(t.model ?? kind) as CharacterModel; if (this.steed) this.realm.giveBack(this.steed.type.model ?? this.steed.type.kind, this.steed.body); this.steed = new Steed(t, b, this.arena); }
+      if (!this.arena.alive || p.frozen || character(this.character).sword) return; s.pet = kind; this.steed.body.root.position.copy(p.position); this.d.scene.add(this.steed.body.root); this.steed.body.teleport(); p.mount(this.steed); this.fx.burst(p.position, 60, { color: 0xcfe8ff, speed: 6, life: 1.4, size: 0.4, up: 1, radius: 1 });
+    } catch { this.d.toast('Tunggangan gagal dimuat'); } finally { this.saddling = false; }
   }
 
-  private attack() { const s = STYLES[this.character]; this.stopDig(); this.wait = s.attack(this.cast(s.reach), this.combo++); this.comboTimer = this.wait + 0.7; }
+  private cast(reach: number): Cast {
+    const { player: p, camera } = this.d, a = this.arena; camera.getWorldDirection(this.dir); const foe = a.target(camera.position, this.dir, reach), aim = foe ? foe.chest(new Vector3()) : a.aimPoint(camera.position, this.dir, reach, new Vector3()), hand = p.position.clone().addScaledVector(UP, 1.32), dir = aim.clone().sub(hand).normalize(), yaw = Math.atan2(dir.x, dir.z); hand.add(this.tmp.set(dir.x, 0, dir.z).setLength(0.55)); p.turnTo(yaw); p.sitting = false; return { a, foe, aim, dir, hand, feet: p.position.clone(), yaw, sheathed: !!p.model.stow && !p.model.stow.drawn };
+  }
+
+  private attack() {
+    const s = STYLES[this.character], p = this.d.player; this.stopDig(); this.rested = 0; if (p.steed) { const c = this.cast(70); this.wait = this.steed!.strike(c.aim, c.dir, c.foe); return; }
+    const c = this.cast(s.reach), w = p.model.stow; this.wait = s.attack(c, c.sheathed ? 0 : this.combo++) * 0.96; this.comboTimer = this.wait + 0.8; if (w && c.sheathed) this.arena.after(0.1, () => { w.drawn = true; }); if (this.arena.boon?.rage) this.ancestor?.strike();
+  }
 
   private skill(i: number) {
-    const s = STYLES[this.character].skills[i], p = this.d.player; if (this.cooldowns[i] > 0 || p.state === 'swim' || !this.soul.spend(s.qi)) { this.audio.play('denied'); return; }
-    this.stopDig(); this.cooldowns[i] = s.cooldown; this.wait = 0.7; this.speak(`${this.character}_skill${i + 1}`, NAMES[this.character], 2); this.hud.say(NAMES[this.character], s.name, 1.8, true); s.use(this.cast(s.reach));
+    const s = STYLES[this.character].skills[i], p = this.d.player; if (p.steed) { this.audio.play('denied'); this.d.toast('Turun dulu dengan V untuk memakai jurus'); return; } if (this.cooldowns[i] > 0 || p.state === 'swim' || !this.soul.spend(s.qi)) { this.audio.play('denied'); return; }
+    this.stopDig(); this.cooldowns[i] = s.cooldown; this.wait = 0.7; this.rested = 0; this.speak(`${this.character}_skill${i + 1}`, this.name, 2); this.hud.say(this.name, s.name, 1.8, true); const c = this.cast(s.reach); if (p.model.stow) p.model.stow.drawn = true; s.use(c); if (this.arena.boon?.rage) this.ancestor?.strike();
   }
 
   private dodge() {
-    const { player: p, input, camera } = this.d; if (p.state === 'swim' || p.invulnerable > 0.2 || !this.soul.spend(10)) return; const a = input.axis(); camera.getWorldDirection(this.dir).setY(0).normalize(); this.right.crossVectors(this.dir, UP); const v = this.tmp.copy(this.dir).multiplyScalar(a.y).addScaledVector(this.right, a.x); if (v.lengthSq() < 0.01) v.set(Math.sin(p.yaw), 0, Math.cos(p.yaw)); v.normalize(); this.stopDig(); p.sitting = false; p.turnTo(Math.atan2(v.x, v.z)); p.invulnerable = 0.5; p.lunge(v.x * (p.flying ? 34 : 13), 0, v.z * (p.flying ? 34 : 13), 0.34); if (!p.flying) p.act('roll', 0.46, 1.7, 0); this.audio.play('dodge', p.position); this.wait = 0.3; this.fx.burst(p.position.clone().setY(p.position.y + 0.8), 16, { color: 0x9fe8ff, speed: 3, life: 0.5, size: 0.1, radius: 0.5 });
+    const { player: p, input, camera } = this.d; if (p.state === 'swim' || p.invulnerable > 0.2) return; const how = character(this.character).dodge ?? ROLL; if (!this.soul.spend(how.cost)) return; const a = input.axis(); camera.getWorldDirection(this.dir).setY(0).normalize(); this.right.crossVectors(this.dir, UP); const v = this.tmp.copy(this.dir).multiplyScalar(a.y).addScaledVector(this.right, a.x); if (v.lengthSq() < 0.01) v.set(Math.sin(p.yaw), 0, Math.cos(p.yaw)); v.normalize(); this.stopDig(); p.sitting = false; p.turnTo(Math.atan2(v.x, v.z)); p.invulnerable = p.evading = how.safe; const far = p.flying ? 34 : how.speed; p.lunge(v.x * far, 0, v.z * far, 0.34); if (!p.flying) p.act(how.clip, 0.46, how.clip === 'evade' ? 1.25 : how.clip === 'somersault' ? 1.6 : 1.7, 0); this.audio.play('dodge', p.position); this.wait = 0.3; this.fx.burst(p.position.clone().setY(p.position.y + 0.8), 16, { color: 0x9fe8ff, speed: 3, life: 0.5, size: 0.1, radius: 0.5 });
+  }
+
+  /** A blow that would have landed during a dodge. Nimble characters answer it. */
+  private evaded() {
+    const p = this.d.player, at = p.position.clone().setY(p.position.y + 1.4), how = character(this.character).dodge; this.hud.number(at, 'Luput', 'heal'); this.speak(`${this.character}_dodge`, this.name, 1, 9); this.audio.play('chime', at, 0.6); this.soul.qi = Math.min(this.soul.maxQi, this.soul.qi + 14); this.fx.spawn('ring', { at, scale: 2.4, life: 0.4, color: 0x9fe8ff }).mesh.lookAt(this.d.camera.position);
+    for (const f of this.arena.foes) if (f.alive && f.position.distanceTo(p.position) < 14) f.slow = Math.max(f.slow, how ? 2 : 1); if (how && !this.arena.boon) this.arena.boost({ t: 3.5, power: 1.5, haste: 1.15, color: 0x9fe8ff });
   }
 
   private stopDig() { if (this.dig) { this.dig = null; this.d.player.stopAct(); } if (this.pick) { this.fx.kill(this.pick); this.pick = null; } this.hud.mining(0); }
@@ -238,7 +275,7 @@ export class Adventure {
   /** Ore or tree within reach. */
   private job(): Work | null {
     const p = this.d.player.position, mine = this.d.mine, o = mine.nearest(p, 3.1); if (!o) return this.life.tree(p);
-    return { at: o.position, tool: 'pick', sound: 'mine', color: o.rich ? 0xb070ff : 0x40f0d0, max: 3, left: () => o.left, hit: () => mine.strike(o), done: () => { const at = o.position.clone(), luck = this.soul.luck; this.audio.play('shatter', at, 1.1); this.fx.burst(at, 70, { color: o.rich ? 0xb070ff : 0x40f0d0, speed: 8, life: 1, size: 0.13, up: 1, radius: 0.5 }); this.drop(at, o.rich ? 4 : 2, o.rich); this.give('batu', 2 + Math.floor(Math.random() * 3)); if (Math.random() < 0.45 * luck) this.give('besi', 1 + Math.floor(Math.random() * 2)); if (Math.random() < (o.rich ? 0.6 : 0.16) * luck) this.give('giok', 1); this.soul.gain(o.rich ? 10 : 5); this.speak(`${this.character}_mine`, NAMES[this.character], 1, 90); this.event('mine'); } };
+    return { at: o.position, tool: 'pick', sound: 'mine', color: o.rich ? 0xb070ff : 0x40f0d0, max: 3, left: () => o.left, hit: () => mine.strike(o), done: () => { const at = o.position.clone(), luck = this.soul.luck; this.audio.play('shatter', at, 1.1); this.fx.burst(at, 70, { color: o.rich ? 0xb070ff : 0x40f0d0, speed: 8, life: 1, size: 0.13, up: 1, radius: 0.5 }); this.drop(at, o.rich ? 4 : 2, o.rich); this.give('batu', 2 + Math.floor(Math.random() * 3)); if (Math.random() < 0.45 * luck) this.give('besi', 1 + Math.floor(Math.random() * 2)); if (Math.random() < (o.rich ? 0.6 : 0.16) * luck) this.give('giok', 1); this.soul.gain(o.rich ? 10 : 5); this.speak(`${this.character}_mine`, this.name, 1, 90); this.event('mine'); } };
   }
 
   private labour(dt: number) {
@@ -275,20 +312,29 @@ export class Adventure {
 
   /** Runs before the player moves. */
   update(dt: number, active: boolean) {
-    const { player: p, input, camera, data } = this.d, a = this.arena, s = this.soul; this.wait -= dt; this.comboTimer -= dt; this.ceremony -= dt; this.low -= dt; if (this.comboTimer < 0) this.combo = 0; for (let i = 0; i < 3; i++) this.cooldowns[i] = Math.max(0, this.cooldowns[i] - dt);
+    const { player: p, input, camera, data } = this.d, a = this.arena, s = this.soul; this.wait -= dt; this.comboTimer -= dt; this.ceremony -= dt; this.low -= dt; if (this.comboTimer < 0) this.combo = 0; for (let i = 0; i < 4; i++) this.cooldowns[i] = Math.max(0, this.cooldowns[i] - dt);
     if (active && a.alive && !p.frozen) { if (input.consume('dodge')) this.dodge(); const hit = input.consume('attack'); if (this.life.placing) { if (hit) this.life.confirm(); } else if ((hit || input.held.has('attack')) && this.wait <= 0 && p.state !== 'swim') this.attack(); this.use(); this.labour(dt); this.hazards(dt); } else this.hud.prompt(null);
     p.haste = s.state.sect === 'qingyun' ? 1.25 : 1; s.update(dt, p.sitting); const rest = p.sitting ? this.life.restful(p.position) : null; if (rest === 'kolam') { s.heal(dt * 0.12); s.qi = Math.min(s.maxQi, s.qi + dt * 30); } if (p.sitting && this.ceremony <= 0) { if (!s.full) s.gain(((rest ? 1.5 : 1) * dt * s.need) / (14 + s.state.level * 4)); this.fx.burst(this.tmp.copy(p.position).setY(p.position.y + 0.3), Math.random() < dt * 26 ? 1 : 0, { color: 0x7ff0d8, speed: 0.9, life: 2.4, size: 0.1, radius: 2.4, up: 2 }); if (!this.aura) { this.aura = this.fx.spawn('circle', { at: p.position.clone().setY(p.position.y + 0.08), scale: 1.9, life: 1e9, color: 0x58f0c8, power: 1.5 }); this.aura.hold = 0.5; } } else if (this.aura) { this.fx.kill(this.aura); this.aura = null; }
-    if (a.alive && s.hp < s.maxHp * 0.3 && this.low <= 0) { this.low = 45; this.speak(`${this.character}_low`, NAMES[this.character], 1); }
+    if (a.alive && s.hp < s.maxHp * 0.3 && this.low <= 0) { this.low = 45; this.speak(`${this.character}_low`, this.name, 1); }
     a.update(dt); this.d.mine.update(dt); if (this.saveIn > 0 && (this.saveIn -= dt) <= 0) this.save();
-    this.realm.update(dt, p.position); this.life.update(dt); this.ambience.update(dt, p.position); for (const e of this.elders) e.update(dt, p.position); this.fx.update(dt); this.ride(dt);
+    this.realm.update(dt, p.position); this.life.update(dt); this.ambience.update(dt, p.position); for (const e of this.elders) e.update(dt, p.position); this.fx.update(dt); this.ride(dt); this.bearing(dt);
     if (p.state === 'ground') { this.stepAcc += Math.hypot(p.velocity.x, p.velocity.z) * dt; if (this.stepAcc > 1.55) { this.stepAcc = 0; this.audio.play('step', p.position, 0.7); } }
     const boss = a.foes.find((f) => f.type.boss && f.fighting), brawl = a.foes.some((f) => f.fighting); this.audio.tension = boss ? 1 : brawl || a.calm < 5 ? 0.62 : 0;
     const river = data.meta.river.reduce((m, r) => Math.min(m, Math.hypot(r[0] - p.position.x, r[1] - p.position.z) - r[3]), 1e9); this.right.setFromMatrixColumn(camera.matrixWorld, 0); this.audio.listener(camera.position, this.right); this.audio.update(dt, p.velocity.length(), clamp(1 - river / 60) * clamp(1 - (p.position.y - 45) / 90));
   }
 
+  /** Sheathing after a fight, and what a boon looks like. */
+  private bearing(dt: number) {
+    const p = this.d.player, b = this.arena.boon, w = p.model.stow, c = character(this.character), rage = !!b?.rage; this.rested += dt; p.model.flash.value = damp(p.model.flash.value, 0, 12, dt); p.pace = (c.pace ?? 1) * (b?.haste ?? 1);
+    if (c.sword && w?.drawn && this.arena.alive) { const move = this.d.input.axis(), walks = Math.hypot(move.x, move.y) > 0.1, calm = Math.min(this.rested, this.arena.calm); if (p.model.clip === 'sheathe' && p.busy) { if (walks) { p.stopAct(); w.drawn = false; } } else if (calm > 5 && !p.busy) { if (p.state === 'ground' && !walks && !p.sitting && p.velocity.length() < 0.6) { p.act('sheathe', 1.35, 1, 0.1); this.arena.after(0.98, () => { if (p.model.clip === 'sheathe') { w.drawn = false; this.audio.play('clang', p.position, 0.35); } }); } else if (calm > 9 || p.sitting || p.state === 'swim') w.drawn = false; } }
+    if (this.power && (!b || b.color !== this.power.color)) { this.fx.kill(this.power.fx); this.power = null; } if (p.model.tails) p.model.tails.fury = damp(p.model.tails.fury, rage ? 1 : 0, 4, dt);
+    if (b && !this.power) { const f = this.fx.spawn('aura', { at: p.position, scale: rage ? [1.35, 2.7, 1.35] : [1.1, 2.7, 1.1], life: 1e9, color: b.color, core: b.color, power: 1 }); f.hold = 0.5; const y = 1.2; f.tick = () => { f.mesh.position.set(p.position.x, p.position.y + y, p.position.z); f.u.uPower.value = (rage ? 0.9 : 1) * Math.min(1, (this.arena.boon?.t ?? 0) * 0.8); }; this.power = { fx: f, color: b.color }; }
+    if (b && Math.random() < dt * (rage ? 46 : 12)) this.fx.burst(p.position.clone().setY(p.position.y + 0.3), 1, { color: b.color, speed: 1.4, life: 1.3, size: 0.15, radius: 1.2, up: 2.4 }); this.ancestor?.update(dt, rage && this.character === 'shirayume', p.position, p.yaw, p.velocity.length());
+  }
+
   /** Places the flying sword and the mining pick on the posed body. */
   private ride(dt: number) {
-    const p = this.d.player, g = this.glide, r = p.model.root; this.mounted = damp(this.mounted, p.flying ? 1 : 0, 9, dt); g.visible = this.mounted > 0.02;
+    const p = this.d.player, g = this.glide, r = p.model.root; this.mounted = damp(this.mounted, p.flying && !p.steed ? 1 : 0, 9, dt); g.visible = this.mounted > 0.02;
     if (g.visible) { g.position.copy(r.position); g.position.y -= 0.075 + (1 - this.mounted) * 0.4; g.quaternion.copy(r.quaternion); g.scale.setScalar(0.3 + this.mounted * 0.7); if (this.streak) { this.tmp.set(0, 0, -1.4).applyQuaternion(g.quaternion).add(g.position); this.streak.push(this.tmp); if (Math.random() < p.velocity.length() * dt * 1.6) this.fx.burst(this.tmp, 1, { color: 0x8fe0ff, speed: 0.8, life: 1.1, size: 0.09, radius: 0.4 }); } }
     if (this.pick) { const h = p.model.bone('handR'), f = p.model.bone('forearmR'); if (h && f) { const m = this.pick.mesh, x = h.getWorldPosition(new Vector3()), y = x.clone().sub(f.getWorldPosition(new Vector3())).normalize(), fwd = new Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw)), side = new Vector3().crossVectors(y, fwd).normalize(), z = new Vector3().crossVectors(side, y); m.position.copy(x); m.quaternion.setFromRotationMatrix(BASIS.makeBasis(z, y, side.negate())); } }
   }
@@ -299,13 +345,6 @@ export class Adventure {
     const p = this.d.player.position, s = this.soul.state, m = this.marker, boss = this.arena.foes.filter((f) => f.type.boss && f.fighting).sort((x, y) => x.position.distanceTo(p) - y.position.distanceTo(p))[0] ?? null, style = STYLES[this.character]; this.d.camera.getWorldDirection(this.dir);
     this.hud.quest(QUESTS[s.quest], s.count, m ? m.distanceTo(p) : null); if (m) { const d = Math.hypot(m.x - p.x, m.z - p.z); this.beacon.mesh.visible = d > 12; this.beacon.u.uPower.value = 0.75 * clamp((d - 12) / 20); }
     const aimed = this.arena.target(this.d.camera.position, this.dir, Math.max(style.reach, 24), 0.2); this.hud.update(dt, this.soul, this.cooldowns, style.skills, this.d.player.flying, this.d.player.sitting, this.arena.foes, boss, this.d.camera, !!aimed, this.arena.calm < 5);
-  }
-
-  /** Nyxarion has no clips: the scythe arm, halo and body follow the current move. */
-  private poseBoss(f: Foe, _dt: number) {
-    const b = f.body as Puppet, t = shared.uTime.value, m = f.move, k = m ? clamp(f.clock / m.windup) : 0, h = m ? clamp((f.clock - m.windup) / 0.22) : 0, out = m ? clamp((f.clock - m.windup - 0.3) / Math.max(m.total - m.windup - 0.3, 0.1)) : 1, dead = f.alive ? 0 : clamp(f.clock / 1.2), swing = m && (m.name === 'sweep' || m.name === 'blink'), raise = m && !swing ? Math.sin(Math.min(1, k) * 1.57) * (1 - out) : 0, twist = swing ? (-0.75 * k + 1.75 * h) * (1 - out) : 0;
-    b.pose('hips', dead * 0.5 + Math.hypot(f.velocity.x, f.velocity.z) * 0.02, twist * 0.35, 0); b.pose('spine', Math.sin(t * 1.3) * 0.02 - raise * 0.10 + dead * 0.4, twist * 0.45, 0); b.pose('chest', -raise * 0.16 + dead * 0.4, twist * 0.55, Math.sin(t * 0.9) * 0.015); b.pose('head', raise * 0.2 + dead * 0.5, -twist * 0.4, 0);
-    b.pose('upperarmR', swing ? (-0.9 * k + 0.5 * h) * (1 - out) : -raise * 1.2, twist * 0.5, swing ? -0.5 * k * (1 - out) : -raise * 0.5); b.pose('upperarmL', -raise * 1.5 + Math.sin(t * 1.1) * 0.04, 0, raise * 0.6); b.pose('halo', 0, 0, t * (f.phase === 2 ? 1.4 : 0.35)); b.pose('scythe', swing ? -0.6 * k * (1 - out) : 0, 0, 0);
   }
 }
 

@@ -9,7 +9,7 @@ import { stage } from './stage';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const v = new Vector3(), c = new Vector3();
 interface Tag { el: HTMLElement; at: Vector3; t: number; drift: number }
-export const KEYS = ['KeyQ', 'KeyR', 'KeyF', 'KeyV', 'KeyC'] as const;
+export const KEYS = ['KeyQ', 'KeyR', 'KeyF', 'KeyG', 'KeyV', 'KeyC'] as const;
 
 /** Combat, cultivation, quest and dialogue overlays. */
 export class AdventureHud {
@@ -24,7 +24,7 @@ export class AdventureHud {
   constructor(press: (code: string) => void, private touch: { down(a: string): void; up(a: string): void; look(dx: number, dy: number): void }) {
     const host = $('skills'); KEYS.forEach((code, i) => {
       const b = document.createElement('button'), key = code.slice(3); b.type = 'button'; b.className = 'slot'; b.tabIndex = -1; b.innerHTML = `<span class="glyph"></span><i class="cool"></i><b class="left"></b><kbd>${key}</kbd>`; b.onpointerdown = (e) => { e.preventDefault(); press(code); }; host.append(b);
-      this.slots.push({ el: b, ring: b.querySelector<HTMLElement>('.cool')!, text: b.querySelector<HTMLElement>('.left')! }); if (i > 2) b.querySelector('.glyph')!.innerHTML = icon(i === 3 ? 'fly' : 'lotusSeat'); if (i === 3) { b.title = 'Terbang di pedang'; b.classList.add('gap'); } if (i === 4) b.title = 'Meditasi';
+      this.slots.push({ el: b, ring: b.querySelector<HTMLElement>('.cool')!, text: b.querySelector<HTMLElement>('.left')! }); if (i > 3) b.querySelector('.glyph')!.innerHTML = icon(i === 4 ? 'fly' : 'lotusSeat'); if (i === 4) { b.title = 'Terbang'; b.classList.add('gap'); } if (i === 5) b.title = 'Meditasi';
     });
     for (const b of document.querySelectorAll<HTMLElement>('[data-touch]')) { const a = b.dataset.touch!; b.innerHTML = icon({ attack: 'attack', dodge: 'dodge', use: 'hand', jump: 'jump', walk: 'down' }[a] ?? 'hand'); this.hold(b, () => a, a === 'attack'); }
     for (const b of document.querySelectorAll<HTMLElement>('[data-key]')) { b.innerHTML = icon(b.dataset.icon!); b.onclick = () => press(b.dataset.key!); }
@@ -47,7 +47,7 @@ export class AdventureHud {
 
   private text(id: string, s: string) { if (this.shown.get(id) !== s) { this.shown.set(id, s); $(id).textContent = s; } }
 
-  skills(list: readonly Skill[]) { list.forEach((s, i) => { const b = this.slots[i]; b.el.querySelector('.glyph')!.innerHTML = icon(s.icon); b.el.title = `${s.name}, ${s.qi} qi`; }); }
+  skills(list: readonly Skill[], sword: boolean) { const f = this.slots[4]; f.el.title = sword ? 'Terbang di pedang' : 'Naik tunggangan terbang'; f.el.querySelector('.glyph')!.innerHTML = icon(sword ? 'fly' : 'wing'); list.forEach((s, i) => { const b = this.slots[i]; b.el.querySelector('.glyph')!.innerHTML = icon(s.icon); b.el.title = `${s.name}, ${s.qi} qi`; }); }
 
   number(at: Vector3, text: string, kind: string) { const el = this.free.pop() ?? document.createElement('span'); el.className = `num ${kind}`; el.textContent = text; $('float').append(el); this.tags.push({ el, at: at.clone(), t: 0, drift: (Math.random() - 0.5) * 60 }); }
 
@@ -65,7 +65,7 @@ export class AdventureHud {
   update(dt: number, s: Cultivation, cool: readonly number[], skills: readonly Skill[], flying: boolean, sitting: boolean, foes: readonly Foe[], boss: Foe | null, cam: PerspectiveCamera, aimed: boolean, combat: boolean) {
     const st = s.state; $('hp').style.transform = `scaleX(${s.hp / s.maxHp})`; $('qi').style.transform = `scaleX(${s.qi / s.maxQi})`; $('xp').style.transform = `scaleX(${st.xp / s.need})`;
     this.text('hp-text', `${Math.ceil(s.hp)} / ${s.maxHp}`); this.text('qi-text', `${Math.floor(s.qi)} / ${s.maxQi}`); this.text('realm', title(st.level)); this.text('stones', String(st.stones)); this.text('sect', SECTS[st.sect]); $('vitals').classList.toggle('low', s.hp < s.maxHp * 0.3);
-    this.slots.forEach((b, i) => { const k = i < 3 ? cool[i] / skills[i].cooldown : 0; b.ring.style.setProperty('--k', String(Math.max(0, k))); const left = i < 3 && cool[i] > 0.05 ? (cool[i] < 1 ? cool[i].toFixed(1) : String(Math.ceil(cool[i]))) : ''; if (b.text.textContent !== left) b.text.textContent = left; b.el.classList.toggle('dry', i < 3 && s.qi < skills[i].qi); b.el.classList.toggle('on', (i === 3 && flying) || (i === 4 && sitting)); });
+    this.slots.forEach((b, i) => { const k = i < 4 ? cool[i] / skills[i].cooldown : 0; b.ring.style.setProperty('--k', String(Math.max(0, k))); const left = i < 4 && cool[i] > 0.05 ? (cool[i] < 1 ? cool[i].toFixed(1) : String(Math.ceil(cool[i]))) : ''; if (b.text.textContent !== left) b.text.textContent = left; b.el.classList.toggle('dry', i < 4 && s.qi < skills[i].qi); b.el.classList.toggle('on', (i === 4 && flying) || (i === 5 && sitting)); });
     this.speech -= dt; if (this.speech <= 0) $('speech').classList.remove('show'); this.banner -= dt; if (this.banner <= 0) $('announce').classList.remove('show'); $('cross').classList.toggle('show', combat || aimed); $('cross').classList.toggle('lock', aimed);
     document.body.classList.toggle('flying', flying); const w = stage.w, h = stage.h, place = (el: HTMLElement, p: Vector3, dx = 0, dy = 0) => { v.copy(p).project(cam); const ok = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1; if (ok) el.style.transform = `translate(${(v.x * 0.5 + 0.5) * w + dx}px, ${(-v.y * 0.5 + 0.5) * h + dy}px) translate(-50%, -50%)`; return ok; };
     for (const t of this.tags) { t.t += dt; const k = t.t / 0.95; t.el.style.opacity = String(Math.min(1, (1 - k) * 2.5) * (place(t.el, t.at, t.drift * k, -70 * k + 40 * k * k) ? 1 : 0)); } for (const t of this.tags) if (t.t > 0.95) { t.el.remove(); this.free.push(t.el); } this.tags = this.tags.filter((t) => t.t <= 0.95);

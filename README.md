@@ -30,7 +30,7 @@ Buka alamat yang muncul di terminal, biasanya `http://localhost:5173`.
 | `npm run preview` | Menjalankan hasil build |
 | `npm test` | Unit test |
 | `node tools/check/play.mjs <url>` | Tes gerak dan collision di Chromium headless; butuh Playwright dan server yang sedang berjalan |
-| `node tools/check/adventure.mjs <url> [story\|fight\|life\|lands\|boss]` | Tes misi, jurus, hidup bebas, habitat makhluk, dan bos |
+| `node tools/check/adventure.mjs <url> [story\|fight\|fight:&lt;id&gt;\|ride\|life\|lands\|boss]` | Tes misi, jurus, hidup bebas, habitat makhluk, dan bos |
 | `node tools/check/mobile.mjs <url>` | Tes kontrol sentuh, layar penuh, dan HP yang dipegang tegak |
 
 ## GitHub Pages
@@ -44,8 +44,8 @@ Setiap push ke `main` menjalankan test, build, lalu deploy lewat `.github/workfl
 | `W` `A` `S` `D` / panah | Bergerak |
 | Mouse | Arah kamera; scroll untuk zoom |
 | Klik / klik kanan | Serang / menghindar |
-| `Q` `R` `F` | Jurus 1, jurus 2, jurus pamungkas |
-| `V` | Naik atau turun dari pedang terbang |
+| `Q` `R` `F` `G` | Jurus 1, jurus 2, jurus pamungkas, jurus 4 |
+| `V` | Terbang atau turun. Pendekar Pedang naik pedang, karakter lain naik tunggangan jinak |
 | `Shift` / `Ctrl` | Lari atau terbang cepat / jalan pelan atau turun saat terbang |
 | `Space` | Lompat; naik saat terbang |
 | `E` | Bicara, memancing, menanam, panen, masuk gerbang; tahan untuk menebang pohon dan menambang |
@@ -68,7 +68,10 @@ Menu berisi kualitas grafis, waktu dalam hari, sensitivitas mouse, volume, dan b
 ## Isi
 
 - Lembah 4 × 4 km: tebing, sungai, air terjun, hutan, paviliun, pagoda, jembatan, pulau melayang, kabut volumetrik, siklus siang dan malam.
-- Tiga karakter, masing-masing dengan serangan dasar dan tiga jurus: panah, pedang, dan sihir.
+- Dua belas karakter, masing-masing dengan combo dan empat jurus: Pendekar Pedang, Miko Pemanah, Fenwillow (Biksu), Shirayume (Siluman Rubah), Yan Hua (Penombak), Elf Bayangan (Asasin), Morvessa (Penyihir Gelap), Sang Penyelamat (Tank), Thragmor (Berserker), Durnhelm, Ksatria Wyrm, dan Nyxarion.
+- Pendekar mencabut pedang dari sarung saat menyerang dan menyarungkannya lagi setelah tenang. Shirayume punya mode rage dengan roh rubah leluhur.
+- Hanya Pendekar yang terbang di pedang. Karakter lain menjinakkan Rusa Awan (dekat Spirit Spring) atau Wyvern Badai (Falls Overlook) lalu menungganginya.
+- Menghindar tepat saat serangan datang memulihkan qi. Karakter lincah juga mendapat kekuatan sesaat.
 - Terbang bebas di atas pedang.
 - Kultivasi: meditasi, batu spiritual, terobosan, enam ranah dari Pengumpulan Qi sampai Dewa Sejati.
 - Tambang batu spiritual di barat laut titik awal.

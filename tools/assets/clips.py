@@ -3,11 +3,12 @@ import math
 import bpy, numpy as np
 from mathutils import Matrix, Vector
 import anim
+import moves
 from srcanim import Src, ortho
 
 
-def author(arm, HD, source, prop=None):
-    """HD(joint) -> rest position. `prop(clip, pose)` may add world orientations for held items."""
+def author(arm, HD, source, prop=None, kit=None, weapon=None, slide=0):
+    """HD(joint) -> rest position. `prop(clip, pose)` may add world orientations for held items. `kit` names the fighting style from moves.py, `weapon` its bone; `slide` moves the grip along it outside the sculpted idle pose."""
     src = Src(source); C = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.]]); B2G = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0.]])
     MAP = {'hips': 'Hips', 'spine': 'Torso', 'chest': 'Chest', 'neck': 'Neck', 'head': 'Head'}
     for s in 'LR':
@@ -27,7 +28,7 @@ def author(arm, HD, source, prop=None):
     myLeg = np.linalg.norm(HD('upperleg01.L') - HD('lowerleg01.L')) + np.linalg.norm(HD('lowerleg01.L') - HD('foot.L')); SCL = myLeg / (srcLeg * unit)
     keyb = [b for b in order if not any(b.startswith(p) for p in ('skirt', 'hair', 'lock', 'sleeve', 'drape', 'tail', 'sword', 'root'))]
     hip0 = Vector(HD('spine05')); mm = lambda a: Matrix(a.tolist())
-    FIST = {}
+    SIZE = myLeg / .80
 
     def curl(side, amt):
         """Finger curl as local rotation around the hand's side axis."""
@@ -53,6 +54,10 @@ def author(arm, HD, source, prop=None):
 
     clips = {}
 
+    def key(name, frame):
+        anim.key(arm, keyb, frame, 'hips')
+        if slide: B = arm.pose.bones[weapon]; B.location = B.rotation_quaternion @ Vector((0, 0 if name == 'idle' else slide, 0)); B.keyframe_insert('location', frame=frame)
+
     def retarget(name, clip, curlv=.35, fps=30, still=False, arm_out=0.0, tstart=0, tend=None):
         tr_ = src.tracks(clip); dur = (tend or src.duration(clip)) - tstart; n = max(2, round(dur * fps)); act = anim.new_action(arm, name, n)
         for pb in arm.pose.bones: pb['_q'] = None if False else tuple(pb.rotation_quaternion)
@@ -63,7 +68,7 @@ def author(arm, HD, source, prop=None):
                 D_ = C @ (P[j][0] @ bindR[j].T) @ C.T; Wm[b] = D_ @ align.get(b, np.eye(3)) @ restM[b]
             fingers(Wm, curlv); prop and prop(name, Wm, restM)
             hp = C @ P['Hips'][1]; loc = [hp[0] * SCL, (hp[1] + .056) * SCL if not still else 0, hp[2] * SCL - hip0.z]
-            anim.set_pose(arm, order, {k_: mm(v_) for k_, v_ in Wm.items()}, 'hips', loc); anim.key(arm, keyb, f_, 'hips')
+            anim.set_pose(arm, order, {k_: mm(v_) for k_, v_ in Wm.items()}, 'hips', loc); key(name, f_)
         lows = ground(name, n); fix = np.percentile(lows, 12)
         for fc in fcurves(act):
             if fc.data_path.endswith('["hips"].location'):
@@ -78,22 +83,41 @@ def author(arm, HD, source, prop=None):
     R = lambda ax, d: np.array(Matrix.Rotation(math.radians(d), 3, ax))
     LIMB = {'upperarm': 'forearm', 'forearm': 'hand', 'thigh': 'shin', 'shin': 'foot', 'foot': 'toe'}
 
+    def build(name, pose, curlv):
+        """World orientation of every bone for one key pose."""
+        T_ = pose.get('torso', np.eye(3)); Wm = {'hips': pose.get('hips', T_) @ restM['hips'], 'spine': T_ @ restM['spine'], 'chest': pose.get('chest', T_) @ restM['chest']}
+        Wm['neck'] = pose.get('neck', T_) @ restM['neck']; Wm['head'] = pose.get('head', np.eye(3)) @ restM['head']
+        for s in 'LR':
+            Wm[f'clavicle.{s}'] = pose.get('chest', T_) @ restM[f'clavicle.{s}']
+            for b, c_ in LIMB.items():
+                d_ = pose.get(f'{b}.{s}')
+                if d_ is None: continue
+                Wm[f'{b}.{s}'] = np.array(anim.swing(anim.rest_dir(arm, f'{b}.{s}', f'{c_}.{s}'), Vector(d_).normalized())) @ restM[f'{b}.{s}']
+            if f'hand.{s}' in pose: Wm[f'hand.{s}'] = np.array(anim.swing(anim.rest_dir(arm, f'hand.{s}', f'fingers1.{s}'), Vector(pose[f'hand.{s}']).normalized())) @ restM[f'hand.{s}']
+            else: Wm[f'hand.{s}'] = Wm[f'forearm.{s}'] @ restM[f'forearm.{s}'].T @ restM[f'hand.{s}']
+        fingers(Wm, pose.get('curl', curlv))
+        if 'held' in pose and weapon: Wm[weapon] = np.array(anim.swing(anim.rest_dir(arm, weapon), Vector(pose['held']).normalized())) @ restM[weapon]
+        elif prop: prop(name, Wm, restM, pose)
+        return {k_: mm(v_) for k_, v_ in Wm.items()}
+
     def authored(name, keys, fps=30, curlv=.35):
-        """keys: [(time, {bone: direction | ('rot', matrix)}, hips offset)]. Directions are in body space: +x left, -y forward, +z up."""
-        n = round(keys[-1][0] * fps); act = anim.new_action(arm, name, n)
-        for t_, pose, off_ in keys:
-            T_ = pose.get('torso', np.eye(3)); Wm = {'hips': pose.get('hips', T_) @ restM['hips'], 'spine': T_ @ restM['spine'], 'chest': pose.get('chest', T_) @ restM['chest']}
-            Wm['neck'] = pose.get('neck', T_) @ restM['neck']; Wm['head'] = pose.get('head', np.eye(3)) @ restM['head']
-            for s in 'LR':
-                Wm[f'clavicle.{s}'] = pose.get('chest', T_) @ restM[f'clavicle.{s}']
-                for b, c_ in LIMB.items():
-                    d_ = pose.get(f'{b}.{s}')
-                    if d_ is None: continue
-                    Wm[f'{b}.{s}'] = np.array(anim.swing(anim.rest_dir(arm, f'{b}.{s}', f'{c_}.{s}'), Vector(d_).normalized())) @ restM[f'{b}.{s}']
-                if f'hand.{s}' in pose: Wm[f'hand.{s}'] = np.array(anim.swing(anim.rest_dir(arm, f'hand.{s}', f'fingers1.{s}'), Vector(pose[f'hand.{s}']).normalized())) @ restM[f'hand.{s}']
-                else: Wm[f'hand.{s}'] = Wm[f'forearm.{s}'] @ restM[f'forearm.{s}'].T @ restM[f'hand.{s}']
-            fingers(Wm, pose.get('curl', curlv)); prop and prop(name, Wm, restM)
-            anim.set_pose(arm, order, {k_: mm(v_) for k_, v_ in Wm.items()}, 'hips', off_); anim.key(arm, keyb, round(t_ * fps), 'hips')
+        """keys: [(time, {bone: direction | matrix}, hips offset)]. Directions are in body space: +x left, -y forward, +z up."""
+        n = round(keys[-1][0] * fps); anim.new_action(arm, name, n)
+        for t_, pose, off_ in keys: anim.set_pose(arm, order, build(name, pose, curlv), 'hips', off_); key(name, round(t_ * fps))
+        clips[name] = n
+
+    def lowest():
+        """Height of the lowest part of the body above the ground."""
+        bpy.context.view_layer.update(); B = arm.pose.bones; z = [B['head'].tail.z - .02]
+        for s in 'LR': z += [B[f'foot.{s}'].head.z - HD(f'foot.{s}')[2], B[f'toe.{s}'].tail.z - HD(f'toe2-2.{s}')[2], B[f'shin.{s}'].head.z - .055 * SIZE, B[f'hand.{s}'].tail.z - .03 * SIZE]
+        return min(z)
+
+    def styled(name, keys, fps=30):
+        """Like authored, but the third value is the clearance above the ground; None keeps the hips in place."""
+        n = round(keys[-1][0] * fps); anim.new_action(arm, name, n)
+        for t_, pose, lift in keys:
+            W_ = build(name, pose, .5); anim.set_pose(arm, order, W_, 'hips', (0, 0, 0)); off_ = (0, 0, 0 if lift is None else lift * SIZE - lowest())
+            anim.set_pose(arm, order, W_, 'hips', off_); key(name, round(t_ * fps))
         clips[name] = n
 
     def lr(**k):
@@ -156,4 +180,6 @@ def author(arm, HD, source, prop=None):
     authored('skyward', [(0, ca0, (0, 0, 0)), (.25, s0_, (0, 0, -.03)), (.85, {**s0_, 'torso': R('X', -11)}, (0, 0, -.02)), (1.05, {**t1, 'curl': (.3, .8)}, (0, -.08, -.13)), (1.35, {**t1, 'curl': (.3, .8)}, (0, -.08, -.13)), (1.6, ca0, (0, 0, 0))])
     w0_ = {**ca0, **lg, **lr(upperarm=(1, -.10, .10), forearm=(1, -.15, .10)), 'torso': R('X', 6), 'curl': (.4, 1)}
     authored('spin', [(0, w0_, (0, 0, -.07)), (.3, {**w0_, 'torso': R('X', 10)}, (0, 0, -.10)), (.6, w0_, (0, 0, -.07))])
+    if kit:
+        for name, keys in moves.kit(kit).items(): styled(name, keys)
     return clips

@@ -9,6 +9,8 @@ import type { CharacterModel } from './CharacterModel';
 const HALF = 0.55, RADIUS = 0.34, FOOT = HALF + RADIUS, GRAVITY = 20;
 const SPEED = { walk: 1.7, run: 5.0, sprint: 9.4, swim: 2.6, swimFast: 4.2 };
 const FLIGHT = { cruise: 15, fast: 34, climb: 9, ceiling: 780, edge: 1980 };
+/** A tamed beast that carries the player. */
+export interface Steed { /** Free height it needs over the ground. */ readonly clear: number; readonly haste: number; /** Where the rider sits, after `carry`. */ readonly seat: Vector3; carry(dt: number, p: Player): void }
 export type PlayerState = 'ground' | 'air' | 'swim' | 'fly';
 
 /** Capsule character: camera-relative movement, slopes, steps, jumping, swimming and sword flight. `position` is at the feet. */
@@ -28,6 +30,12 @@ export class Player {
   invulnerable = 0;
   /** Flight speed factor. */
   haste = 1;
+  /** Ground speed factor. */
+  pace = 1;
+  /** Seconds left of a dodge; blows that would land now are evaded. */
+  evading = 0;
+  /** The beast being ridden; without one flight is on the sword. */
+  steed: Steed | null = null;
   private acting = 0;
   private hold = 0;
   private face: number | null = null;
@@ -49,7 +57,7 @@ export class Player {
 
   teleport(p: Vector3) { this.position.copy(p); this.safe.copy(p); this.velocity.set(0, 0, 0); this.sync(); this.model.root.position.copy(p); this.model.teleport(); }
 
-  setModel(m: CharacterModel) { this.model = m; m.root.position.copy(this.position); m.root.rotation.y = this.yaw; m.teleport(); }
+  setModel(m: CharacterModel) { this.model = m; this.acting = 0; m.root.position.copy(this.position); m.root.rotation.y = this.yaw; m.teleport(); }
 
   get busy() { return this.acting > 0; }
   get flying() { return this.state === 'fly'; }
@@ -60,13 +68,13 @@ export class Player {
   turnTo(yaw: number) { this.face = yaw; }
   lunge(x: number, y: number, z: number, seconds: number) { this.dash = { t: seconds, x, y, z }; }
 
-  mount() { if (this.state === 'fly' || this.frozen) return; this.sitting = false; this.state = 'fly'; this.velocity.y = Math.max(this.velocity.y, 0) + 5; this.onMount(true); }
-  dismount() { if (this.state !== 'fly') return; this.state = 'air'; this.airTime = 0; this.velocity.multiplyScalar(0.5); this.onMount(false); }
+  mount(steed: Steed | null = null) { if (this.state === 'fly' || this.frozen) return; this.steed = steed; this.sitting = false; this.state = 'fly'; this.velocity.y = Math.max(this.velocity.y, 0) + 5; this.onMount(true); }
+  dismount() { if (this.state !== 'fly') return; this.state = 'air'; this.airTime = 0; this.velocity.multiplyScalar(0.5); this.onMount(false); this.steed = null; }
 
   private sync() { this.collider.setTranslation({ x: this.position.x, y: this.position.y + FOOT, z: this.position.z }); }
 
   update(dt: number, input: Input, camYaw: number, camPitch = 0) {
-    this.acting -= dt; this.invulnerable -= dt; this.dash.t -= dt; const solid = this.physics.stream(this.position);
+    this.acting -= dt; this.invulnerable -= dt; this.evading -= dt; this.dash.t -= dt; const solid = this.physics.stream(this.position);
     if (this.face !== null) { this.yaw = dampAngle(this.yaw, this.face, 20, dt); if (this.acting <= 0) this.face = null; }
     if (this.state === 'fly') { this.fly(dt, input, camYaw, camPitch, solid); return; }
     if (!solid) { this.model.update(dt, this.velocity); return; }
@@ -74,7 +82,7 @@ export class Player {
     const amount = Math.hypot(a.x, a.y), sprint = input.held.has('sprint'), s = Math.sin(camYaw), c = Math.cos(camYaw);
     const wx = -s * a.y + c * a.x, wz = -c * a.y - s * a.x, water = this.data.waterLevel(this.position.x, this.position.z), depth = water - this.position.y, swim = depth > 1.22;
     if (swim) this.state = 'swim'; else if (this.state === 'swim') this.state = 'ground';
-    const wade = 1 - 0.45 * smoothstep(0.25, 1.1, depth), top = (this.state === 'swim' ? (sprint ? SPEED.swimFast : SPEED.swim) : (input.held.has('walk') ? SPEED.walk : sprint ? SPEED.sprint : SPEED.run) * wade) * amount;
+    const wade = 1 - 0.45 * smoothstep(0.25, 1.1, depth), top = (this.state === 'swim' ? (sprint ? SPEED.swimFast : SPEED.swim) : (input.held.has('walk') ? SPEED.walk : sprint ? SPEED.sprint : SPEED.run) * wade * this.pace) * amount;
     const accel = this.state === 'air' ? 2.4 : this.state === 'swim' ? 3 : amount > 0 ? 9 : 12;
     this.velocity.x = damp(this.velocity.x, wx / Math.max(amount, 1e-4) * top, accel, dt); this.velocity.z = damp(this.velocity.z, wz / Math.max(amount, 1e-4) * top, accel, dt);
     if (amount > 0.05 && this.face === null) this.yaw = dampAngle(this.yaw, Math.atan2(wx, wz), this.state === 'air' ? 5 : 11, dt);
@@ -107,18 +115,19 @@ export class Player {
 
   /** Standing on the spirit sword: W follows the camera, Space and Ctrl change height. */
   private fly(dt: number, input: Input, camYaw: number, camPitch: number, solid: boolean) {
-    const a = this.frozen ? { x: 0, y: 0 } : input.axis(), s = Math.sin(camYaw), c = Math.cos(camYaw), cp = Math.cos(camPitch), down = input.held.has('walk'), top = (input.held.has('sprint') ? FLIGHT.fast : FLIGHT.cruise) * this.haste, k = this.acting > 0 ? 0.55 : 1;
+    const a = this.frozen ? { x: 0, y: 0 } : input.axis(), s = Math.sin(camYaw), c = Math.cos(camYaw), cp = Math.cos(camPitch), down = input.held.has('walk'), top = (input.held.has('sprint') ? FLIGHT.fast : FLIGHT.cruise) * this.haste * (this.steed?.haste ?? 1), k = this.acting > 0 ? 0.55 : 1, clear = this.steed?.clear ?? 0.7;
     const wx = (-s * cp * a.y + c * a.x) * top * k, wz = (-c * cp * a.y - s * a.x) * top * k, wy = (-Math.sin(camPitch - 0.16) * a.y) * top * k + ((input.held.has('jump') ? 1 : 0) - (down ? 1 : 0)) * FLIGHT.climb;
     this.velocity.set(damp(this.velocity.x, wx, 2.4, dt), damp(this.velocity.y, wy, 3, dt), damp(this.velocity.z, wz, 2.4, dt)); if (this.dash.t > 0) this.velocity.set(this.dash.x, this.dash.y, this.dash.z);
     const old = this.yaw, v = Math.hypot(this.velocity.x, this.velocity.z); if (this.face === null) this.yaw = dampAngle(this.yaw, v > 1 ? Math.atan2(this.velocity.x, this.velocity.z) : camYaw + Math.PI, v > 1 ? 5 : 2, dt);
     this.move.copy(this.velocity).multiplyScalar(dt); this.sync(); this.controller.disableSnapToGround(); let touching = false;
     if (solid) { this.controller.computeColliderMovement(this.collider, this.move); const m = this.controller.computedMovement(); if (dt > 0) { this.velocity.x += (m.x / dt - this.velocity.x) * 0.4; this.velocity.y += (m.y / dt - this.velocity.y) * 0.4; this.velocity.z += (m.z / dt - this.velocity.z) * 0.4; } this.position.x += m.x; this.position.y += m.y; this.position.z += m.z; touching = this.controller.computedGrounded(); } else this.position.add(this.move);
     const p = this.position, floor = Math.max(this.data.height(p.x, p.z), this.data.waterLevel(p.x, p.z)); p.x = Math.min(FLIGHT.edge, Math.max(-FLIGHT.edge, p.x)); p.z = Math.min(FLIGHT.edge, Math.max(-FLIGHT.edge, p.z)); if (p.y > FLIGHT.ceiling) { p.y = FLIGHT.ceiling; this.velocity.y = Math.min(0, this.velocity.y); }
-    if (down && (touching || p.y - floor < 0.75)) { this.dismount(); this.sync(); return; }
-    if (p.y < floor + 0.7) { p.y = damp(p.y, floor + 0.7, 10, dt); this.velocity.y = Math.max(this.velocity.y, 0); if (p.y < floor + 0.1) p.y = floor + 0.1; }
-    this.sync(); if (this.acting <= 0) this.model.play('fly', 0.25);
+    if (down && (touching || p.y - floor < clear + 0.05)) { this.dismount(); this.sync(); return; }
+    if (p.y < floor + clear) { p.y = damp(p.y, floor + clear, 10, dt); this.velocity.y = Math.max(this.velocity.y, 0); if (p.y < floor + 0.1) p.y = floor + 0.1; }
+    this.sync(); if (this.steed) this.model.play('ride', 0.25); else if (this.acting <= 0) this.model.play('fly', 0.25);
     const turn = dt > 0 ? wrapAngle(this.yaw - old) / dt : 0; this.bank = damp(this.bank, clamp(-turn * 0.28 * Math.min(1, v / 10), -0.55, 0.55), 4, dt);
-    const r = this.model.root; r.position.copy(p); r.position.y += 0.16 + Math.sin(performance.now() * 0.0017) * 0.05; r.rotation.set(damp(r.rotation.x, clamp(-this.velocity.y * 0.012 + v * 0.004, -0.4, 0.4), 5, dt), this.yaw, this.bank, 'YXZ'); this.model.update(dt, this.velocity);
+    const r = this.model.root; if (this.steed) { this.steed.carry(dt, this); r.rotation.set(damp(r.rotation.x, clamp(-this.velocity.y * 0.008, -0.25, 0.25), 5, dt), this.yaw, this.bank * 0.8, 'YXZ'); r.position.copy(this.move.set(0, -this.model.hip, 0).applyEuler(r.rotation)).add(this.steed.seat); this.model.update(dt, this.velocity); return; }
+    r.position.copy(p); r.position.y += 0.16 + Math.sin(performance.now() * 0.0017) * 0.05; r.rotation.set(damp(r.rotation.x, clamp(-this.velocity.y * 0.012 + v * 0.004, -0.4, 0.4), 5, dt), this.yaw, this.bank, 'YXZ'); this.model.update(dt, this.velocity);
   }
 
   private animate(dt: number, amount: number) {

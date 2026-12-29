@@ -1,5 +1,5 @@
 // Plays the cultivation layer in headless Chromium: story, mining, flight, skills, creatures, bosses, daily life, death and saving.
-// usage: node tools/check/adventure.mjs [url] [story|fight|life|lands|boss|boss:<kind>]   (needs a running dev or preview server and Playwright)
+// usage: node tools/check/adventure.mjs [url] [story|fight|fight:<character,...>|ride|life|lands|boss|boss:<kind>]   (needs a running dev or preview server and Playwright)
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] ?? 'http://localhost:5173/', only = process.argv[3];
@@ -24,6 +24,7 @@ await page.evaluate(() => {
     character: async (id) => { await g.choose(id); T.soul.revive(); a.cooldowns.fill(0); },
   };
 });
+const CAST = ['swordsman', 'maiden', 'fenwillow', 'shirayume', 'exorcist', 'assassin', 'morvessa', 'paladin', 'thragmor', 'durnhelm', 'wyrm', 'nyxarion'];
 const results = []; const check = (name, ok, info) => { results.push(!!ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  ${JSON.stringify(info)}`); };
 const act = (fn, arg) => page.evaluate(fn, arg);
 
@@ -43,22 +44,40 @@ if (!only || only === 'story') {
   check('both voice languages decode and audio runs', voice.seconds.every((s) => s > 0.4) && voice.state === 'running', voice);
 }
 
+if (!only || only.startsWith('fight:')) {
+  await act(() => T.camp('demonCamp'));
+  for (const id of CAST.filter((x) => !only?.startsWith('fight:') || only.slice(6).split(',').includes(x))) {
+    const r = await act(async (id) => {
+      await T.character(id); const out = {}, missing = new Set(), m = T.p.model, act = m.act, play = m.play; m.act = function (n, ...r) { if (!this.has(n)) missing.add(n); return act.call(this, n, ...r); }; m.play = function (n, ...r) { if (!this.has(n)) missing.add(n); return play.call(this, n, ...r); };
+      const camp = T.a.arena.foes.filter((f) => f.type.kind === 'iblis' && f.alive)[0]; let dealt = 0; const A = T.a.arena, strike = A.strike; A.strike = function (f, ...r) { const h = f.hp; strike.call(this, f, ...r); dealt += h - f.hp; };
+      for (const [k, code] of [['attack', null], ['Q', 'KeyQ'], ['R', 'KeyR'], ['F', 'KeyF'], ['G', 'KeyG']]) { dealt = 0; camp.revive(); camp.hp = 1e5; await T.beside(camp.position, 3.4); T.soul.revive(); A.boon = A.ward = null; let aid = false; T.p.invulnerable = 1e6; if (code) { T.a.press(code); await T.run(4, () => { aid ||= !!(A.boon || A.ward); T.face(camp.position); }); } else { T.held.add('attack'); await T.run(4.5, () => T.face(camp.position)); T.held.clear(); } out[k] = Math.round(dealt) || (aid ? 'aid' : 0); await T.run(0.5); }
+      camp.hp = camp.type.hp; A.strike = strike; A.boon = A.ward = null; m.act = act; m.play = play; return { ...out, missing: [...missing] };
+    }, id);
+    check(`${id}: attack and four skills work, no clip is missing`, r.missing.length === 0 && ['attack', 'Q', 'R', 'F', 'G'].every((k) => r[k]), r);
+  }
+}
+
 if (!only || only === 'fight') {
   await act(() => T.camp('demonCamp'));
-  for (const id of ['maiden', 'swordsman', 'fenwillow']) {
-    const r = await act(async (id) => {
-      await T.character(id); const out = {}; const camp = T.a.arena.foes.filter((f) => f.type.kind === 'iblis' && f.alive).slice(0, 1)[0]; T.p.invulnerable = 1e6; let dealt = 0; const A = T.a.arena, strike = A.strike; A.strike = function (f, ...r) { const h = f.hp; strike.call(this, f, ...r); dealt += h - f.hp; };
-      for (const [k, code] of [['attack', null], ['skill1', 'KeyQ'], ['skill2', 'KeyR'], ['ultimate', 'KeyF']]) { dealt = 0; camp.revive(); camp.hp = 1e5; await T.beside(camp.position, id === 'swordsman' ? 2.6 : 9); T.soul.revive(); T.p.invulnerable = 1e6; if (code) { T.a.press(code); await T.run(4, () => T.face(camp.position)); } else { T.held.add('attack'); await T.run(2, () => T.face(camp.position)); T.held.clear(); } out[k] = Math.round(dealt); await T.run(0.6); }
-      camp.hp = camp.type.hp; A.strike = strike; return out;
-    }, id);
-    check(`${id}: attack and three skills hit`, Object.values(r).every((d) => d > 0), r);
-  }
   const demon = await act(async () => { await T.character('swordsman'); T.p.invulnerable = 0; const f = T.a.arena.foes.findLast((x) => x.type.kind === 'iblis' && x.alive); T.soul.revive(); await T.beside(f.position, 7); const hp = T.soul.hp; await T.run(9, () => T.soul.hp < hp - 0.5); return { before: hp, after: T.soul.hp, state: f.state, away: +f.position.distanceTo(T.p.position).toFixed(1), strayed: Math.round(f.position.distanceTo(f.home)), climb: +(T.p.position.y - f.position.y).toFixed(1), guard: T.p.invulnerable, slow: f.slow }; });
   check('demons attack the player', demon.after < demon.before, demon);
   const kill = await act(async () => { T.soul.state.quest = 3; T.soul.state.count = 0; T.soul.state.xp = 0; const xp = 0; for (const f of T.a.arena.foes) if (f.type.kind === 'iblis' && !f.alive) f.revive(); for (const f of T.a.arena.foes.filter((x) => x.type.kind === 'iblis' && x.alive).slice(0, 6)) { T.p.invulnerable = 1e6; await T.beside(f.position, 4); T.held.add('attack'); await T.run(14, () => { T.face(f.position); T.held[f.position.distanceTo(T.p.position) > 2.4 ? 'add' : 'delete']('forward'); return !f.alive; }); T.held.clear(); } await T.run(3); return { quest: T.soul.state.quest, xp: T.soul.state.xp - xp, stones: T.soul.state.stones }; });
   check('killing six demons finishes the quest', kill.quest === 4 && kill.xp > 0 && kill.stones > 0, kill);
   const dead = await act(async () => { T.p.invulnerable = 0; const f = T.a.arena.foes[0]; T.a.arena.hurtPlayer(1e6, f.position); await T.run(0.5); const down = !T.a.arena.alive; await T.run(4.5); const s = T.w.data.meta.landmarks.pavilion; return { down, alive: T.a.arena.alive, hp: T.soul.hp === T.soul.maxHp, near: Math.hypot(T.p.position.x - s[0], T.p.position.z - s[2]), frozen: T.p.frozen }; });
   check('death returns the player to the pavilion', dead.down && dead.alive && dead.hp && dead.near < 25 && !dead.frozen, dead);
+}
+
+if (!only || only === 'ride') {
+  const none = await act(async () => { await T.character('maiden'); T.soul.state.pets = []; T.soul.state.pet = ''; await T.at(-18, 722); T.a.press('KeyV'); await T.wait(300); await T.run(0.5); return { flying: T.p.flying, told: document.getElementById('toast').textContent }; });
+  check('only the swordsman rides a sword', !none.flying && none.told.includes('Rusa Awan'), none);
+  const tame = await act(async () => { await T.camp('spiritSpring'); const f = T.foe('cloudmoose'), random = Math.random; Math.random = () => 0.1; await T.at(f.position.x + 1.6, f.position.z); await T.run(0.1); const said = T.prompt(); T.a.press('KeyT'); Math.random = random; await T.run(0.3); return { said, pets: T.soul.state.pets }; });
+  check('a cloud deer can be tamed', tame.pets.join() === 'cloudmoose', tame);
+  const ride = await act(async () => { const out = []; for (const pet of ['cloudmoose', 'wyvern']) { T.soul.state.pets = [pet]; T.soul.state.pet = ''; await T.at(-18, 722); T.a.press('KeyV'); for (let i = 0; i < 100 && !T.p.flying; i++) await T.wait(50); const y = T.p.position.y; T.held.add('jump'); await T.run(1.5); T.held.clear(); T.held.add('forward'); await T.run(1.5); T.held.clear(); const high = T.p.position.y - y, clip = T.p.model.clip, steed = !!T.p.steed; T.a.press('KeyV'); await T.run(8, () => T.p.state === 'ground'); out.push({ pet, steed, high: +high.toFixed(1), clip, after: T.p.state, seen: !!T.a.steed.body.root.parent }); } return out; });
+  check('tamed flyers carry their rider and land', ride.every((r) => r.steed && r.high > 5 && r.clip === 'ride' && ['ground', 'swim'].includes(r.after) && !r.seen), ride);
+  const blade = await act(async () => { await T.character('swordsman'); await T.at(-18, 722); T.a.arena.foes.forEach((f) => { if (f.position.distanceTo(T.p.position) < 60) f.bury(99); }); const s = T.p.model.stow, before = s.drawn; T.held.add('attack'); await T.run(0.5); T.held.clear(); const out = s.drawn, t = await T.run(12, () => !s.drawn); return { before, out, sheathed: !s.drawn, seconds: +t.toFixed(1) }; });
+  check('the sword is drawn to fight and sheathed afterwards', !blade.before && blade.out && blade.sheathed, blade);
+  const dodge = await act(async () => { await T.character('maiden'); T.p.invulnerable = 0; T.a.dodge(); await T.run(0.05); const hp = T.soul.hp; T.a.arena.hurtPlayer(50, T.p.position); return { same: T.soul.hp === hp, power: T.a.arena.boon?.power }; });
+  check('a perfect dodge empowers the archer', dodge.same && dodge.power > 1, dodge);
 }
 
 if (!only || only === 'life') {
@@ -82,9 +101,9 @@ if (!only || only === 'life') {
 
 if (!only || only === 'lands') {
   const seen = await act(async () => {
-    const all = {}; for (const k of ['tigerRidge', 'demonCamp', 'dwarfCave', 'ogreCamp', 'dinoValley', 'savanna', 'bearWood', 'mooseMeadow', 'boarHill', 'wolfPeak', 'thornGrove', 'nagaMarsh', 'islet', 'lavaHeart', 'worldTree', 'celestial', 'lizardGorge', 'titanShore', 'stormPeak', 'kongWood']) { await T.camp(k); T.p.invulnerable = 1e6; await T.run(1.2); for (const f of T.a.arena.foes) { const d = T.w.data, o = f.position, water = d.waterLevel(o.x, o.z) - d.coarseHeight(o.x, o.z), e = all[f.type.kind] ??= { n: 0, bad: 0 }; e.n++; const floor = T.a.d.lands.floor(o.x, o.z, o.y + 1); if (f.type.swim === 'fish' ? water < 1 : Math.abs(o.y - floor) > 4 && !f.type.swim) e.bad++; if (['iblis', 'krovath', 'wyrm'].includes(f.type.kind) && k === 'lavaHeart' && T.a.d.lands.molten(o.x, o.z, o.y)) e.bad++; if (['dwarf', 'durnhelm'].includes(f.type.kind) && d.caveDepth(o.x, o.z) < 0) e.bad++; } } return all;
+    const all = {}; for (const k of ['spiritSpring', 'farPavilion', 'tigerRidge', 'demonCamp', 'dwarfCave', 'ogreCamp', 'dinoValley', 'savanna', 'bearWood', 'mooseMeadow', 'boarHill', 'wolfPeak', 'thornGrove', 'nagaMarsh', 'islet', 'lavaHeart', 'worldTree', 'celestial', 'lizardGorge', 'titanShore', 'stormPeak', 'kongWood']) { await T.camp(k); T.p.invulnerable = 1e6; await T.run(1.2); for (const f of T.a.arena.foes) { const d = T.w.data, o = f.position, water = d.waterLevel(o.x, o.z) - d.coarseHeight(o.x, o.z), e = all[f.type.kind] ??= { n: 0, bad: 0 }; e.n++; const floor = T.a.d.lands.floor(o.x, o.z, o.y + 1); if (f.type.swim === 'fish' ? water < 1 : Math.abs(o.y - floor) > 4 && !f.type.swim) e.bad++; if (['iblis', 'krovath', 'wyrm'].includes(f.type.kind) && k === 'lavaHeart' && T.a.d.lands.molten(o.x, o.z, o.y)) e.bad++; if (['dwarf', 'durnhelm'].includes(f.type.kind) && d.caveDepth(o.x, o.z) < 0) e.bad++; } } return all;
   });
-  check('every creature lives in its habitat', Object.keys(seen).length >= 26 && Object.values(seen).every((e) => e.bad === 0), seen);
+  check('every creature lives in its habitat', Object.keys(seen).length >= 28 && Object.values(seen).every((e) => e.bad === 0), seen);
   const gate = await act(async () => { const g = T.a.d.lands.portals[0]; await T.at(g.at.x, g.at.z, g.at.y + 0.5); await T.use(); for (let i = 0; i < 60 && T.a.voyage; i++) { await T.wait(80); await T.run(0.05); } return { hell: +T.w.data.hell(T.p.position.x, T.p.position.z).toFixed(2), frozen: T.p.frozen }; });
   check('the red gate leads to the demon realm', gate.hell > 0.2 && !gate.frozen, gate);
   const burn = await act(async () => { const [x, z, , y] = T.w.data.meta.lava; let at = null; for (let i = 0; i < 400 && !at; i++) { const a = i * 2.4, r = Math.sqrt(i) * 11, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; if (r < T.w.data.meta.lava[2] - 10 && T.w.data.coarseHeight(X, Z) < y - 1.5) at = [X, Z]; } T.soul.revive(); T.p.invulnerable = 0; await T.at(at[0], at[1], y + 2); await T.run(2); return { hp: T.soul.hp, max: T.soul.maxHp }; }); check('lava burns', burn.hp < burn.max, burn);
@@ -93,9 +112,9 @@ if (!only || only === 'lands') {
 const BOSSES = { wyrm: ['wyrmPit', 5], krovath: ['krovathPit', 8], nyxarion: ['celestial', 11], durnhelm: ['dwarfCave', 7], thragmor: ['ogreCamp', 9], morvessa: ['thornGrove', 10], naga: ['nagaMarsh', 7], tylosaurus: ['islet', 8], kong: ['kongWood', 11], ghidorah: ['stormPeak', 12], godzilla: ['titanShore', 12] };
 for (const kind of Object.keys(BOSSES).filter((k) => !only || only === 'boss' || only === `boss:${k}`)) {
   const b = await act(async ([kind, place, level]) => {
-    await T.camp(place); const f = T.foe(kind), used = new Set(); if (T.g.character !== 'maiden') await T.character('maiden'); T.soul.state.level = level; T.soul.revive(); const lake = f.type.swim === 'fish'; await T.at(f.position.x + 10, f.position.z + 6, lake ? T.w.data.waterLevel(f.position.x, f.position.z) + 3 : undefined); if (lake) T.p.mount(); let took = 0, last = T.soul.hp, bad = 0, enraged = false;
+    await T.camp(place); const f = T.foe(kind), used = new Set(); const lake = f.type.swim === 'fish', hero = lake ? 'swordsman' : 'maiden'; if (T.g.character !== hero) await T.character(hero); T.soul.state.level = level; T.soul.revive(); await T.at(f.position.x + 10, f.position.z + 6, lake ? T.w.data.waterLevel(f.position.x, f.position.z) + 3 : undefined); if (lake) T.p.mount(); let took = 0, last = T.soul.hp, bad = 0, enraged = false;
     const step = (hit) => () => { T.face(f.position); if (T.soul.hp < last) took += last - T.soul.hp; if (T.soul.hp < T.soul.maxHp * 0.5) T.soul.revive(); last = T.soul.hp; if (f.move) used.add(f.move.name); enraged ||= f.phase === 2; if (![f.position.x, f.position.y, f.position.z].every(Number.isFinite) || Math.abs(f.position.y - T.a.d.lands.floor(f.position.x, f.position.z, f.position.y + 1)) > 8) bad++; return hit && !f.alive; };
-    await T.run(11, step(false)); f.hp = Math.min(f.hp, f.type.hp * 0.42); T.held.add('attack'); let c = 0; const t = await T.run(90, () => { const r = step(true)(); if (c++ % 90 === 0) T.a.press(['KeyQ', 'KeyR', 'KeyF'][(c / 90 | 0) % 3]); return r; }); T.held.clear(); const shown = document.getElementById('boss').classList.contains('show'); await T.run(2); return { moves: [...used], took: Math.round(took), enraged, dead: !f.alive, seconds: Math.round(t), bad, shown };
+    await T.run(11, step(false)); f.hp = Math.min(f.hp, f.type.hp * 0.42); T.held.add('attack'); let c = 0; const t = await T.run(90, () => { const r = step(true)(); if (c++ % 90 === 0) T.a.press(['KeyQ', 'KeyR', 'KeyF', 'KeyG'][(c / 90 | 0) % 4]); return r; }); T.held.clear(); const shown = document.getElementById('boss').classList.contains('show'); await T.run(2); return { moves: [...used], took: Math.round(took), enraged, dead: !f.alive, seconds: Math.round(t), bad, shown };
   }, [kind, ...BOSSES[kind]]);
   check(`${kind}: fights, enrages and falls`, b.moves.length >= 2 && b.took > 0 && b.enraged && b.dead && b.bad === 0, b);
 }

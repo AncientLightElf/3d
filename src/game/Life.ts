@@ -25,7 +25,7 @@ export interface Work { at: Vector3; tool: 'pick' | 'axe'; sound: 'mine' | 'chop
 export interface LifeDeps { arena: Arena; data: WorldData; physics: Physics; buildings: Buildings; forest: Forest; lands: Lands; realm: Realm; camera: PerspectiveCamera; wood: Material; scene: { add(o: Group): void }; give(id: ItemId, n: number): void; event(e: QuestEvent): void; toast(s: string): void; save(): void; rebuilt(): void }
 
 const UP = new Vector3(0, 1, 0), tmp = new Vector3(), dir = new Vector3(), q = new Quaternion(), lean = new Matrix4(), pivot = new Matrix4();
-const REGROW = 240, BAIT: Partial<Record<FoeKind, ItemId>> = { buffalo: 'padi', moose: 'padi', boar: 'padi', rat: 'padi' };
+const REGROW = 240, BAIT: Partial<Record<FoeKind, ItemId>> = { buffalo: 'padi', moose: 'padi', cloudmoose: 'padi', boar: 'padi', rat: 'padi' };
 const cell = (x: number, z: number) => `${Math.round(x)},${Math.round(z)}`;
 
 /** Life between battles: felling trees, fishing, farming, building and tamed beasts. */
@@ -150,9 +150,9 @@ export class Life {
   // --- beasts --------------------------------------------------------------
 
   tame(p: Vector3): Deed | null {
-    let best: Foe | null = null, d = 5; for (const f of this.d.arena.foes) if (f.alive && f.type.tame && f.hp < f.type.hp * 0.35) { const e = f.position.distanceTo(p) - f.type.radius; if (e < d) { d = e; best = f; } } const f = best as Foe | null; if (!f) return null;
-    const bait = BAIT[f.type.kind] ?? 'daging', a = this.d.arena, s = a.soul.state, n = s.bag[bait] ?? 0, chance = Math.min(0.95, 0.45 + 0.5 * (1 - f.hp / (f.type.hp * 0.35))); if (s.pets.includes(f.type.kind)) return null; if (!n) return { code: '', label: `Butuh ${def(bait).name} untuk menjinakkan` };
-    return { code: 'KeyT', label: `Jinakkan ${f.type.label}, peluang ${Math.round(chance * 100)}%`, run: () => { a.soul.take({ [bait]: 1 }); a.player.act('interact', 0.7, 1.2, 0); const c = f.chest(new Vector3()); if (Math.random() > chance) { a.audio.play('growl', c); this.d.toast('Umpannya dimakan, tetapi ia belum percaya'); this.d.save(); return; } f.bury(f.type.respawn); a.audio.play('chime'); a.fx.burst(c, 70, { color: 0xffa0c8, speed: 4, life: 1.4, size: 0.15, up: 1, radius: 0.8 }); a.fx.spawn('ring', { at: f.position.clone().setY(f.position.y + 0.2), scale: 4, life: 0.8, color: 0xffa0c8 }); s.pets.push(f.type.kind); s.pet = f.type.kind; this.d.toast(`${f.type.label} kini sahabatmu`); this.d.event('tame'); } };
+    let best: Foe | null = null, d = 5; for (const f of this.d.arena.foes) if (f.alive && f.type.tame && (f.type.passive || f.hp < f.type.hp * 0.35)) { const e = f.position.distanceTo(p) - f.type.radius; if (e < d) { d = e; best = f; } } const f = best as Foe | null; if (!f) return null;
+    const bait = BAIT[f.type.kind] ?? 'daging', a = this.d.arena, s = a.soul.state, n = s.bag[bait] ?? 0, chance = Math.min(0.95, 0.45 + 0.5 * (1 - f.hp / (f.type.hp * (f.type.passive ? 1 : 0.35)))) * (n ? 1 : 0.55); if (s.pets.includes(f.type.kind)) return null;
+    return { code: 'KeyT', label: `Jinakkan ${f.type.label}, peluang ${Math.round(chance * 100)}%${n ? '' : `, lebih mudah dengan ${def(bait).name}`}`, run: () => { if (n) a.soul.take({ [bait]: 1 }); a.player.act('interact', 0.7, 1.2, 0); const c = f.chest(new Vector3()); if (Math.random() > chance) { a.audio.play('growl', c); this.d.toast('Ia belum percaya padamu. Coba lagi.'); this.d.save(); return; } f.bury(f.type.respawn); a.audio.play('chime'); a.fx.burst(c, 70, { color: 0xffa0c8, speed: 4, life: 1.4, size: 0.15, up: 1, radius: 0.8 }); a.fx.spawn('ring', { at: f.position.clone().setY(f.position.y + 0.2), scale: 4, life: 0.8, color: 0xffa0c8 }); s.pets.push(f.type.kind); s.pet = f.type.kind; this.d.toast(f.type.fly ? `${f.type.label} kini tungganganmu. Tekan V untuk terbang.` : `${f.type.label} kini sahabatmu`); this.d.event('tame'); } };
   }
 
   private async call(kind: FoeKind) {

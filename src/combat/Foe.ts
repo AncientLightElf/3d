@@ -4,9 +4,11 @@ import type { CharacterModel } from '../player/CharacterModel';
 import type { Puppet } from '../npc/Puppet';
 import type { Arena } from './Arena';
 
-export type FoeKind = 'iblis' | 'wyrm' | 'krovath' | 'nyxarion' | 'darkelf' | 'dwarf' | 'durnhelm' | 'ogre' | 'thragmor' | 'morvessa' | 'shark' | 'alligator' | 'naga' | 'dino' | 'boar' | 'rat' | 'bear' | 'lioness' | 'hyena' | 'wolf2' | 'buffalo' | 'moose' | 'lizard' | 'tylosaurus' | 'godzilla' | 'ghidorah' | 'kong';
+export type FoeKind = 'iblis' | 'wyrm' | 'krovath' | 'nyxarion' | 'darkelf' | 'dwarf' | 'durnhelm' | 'ogre' | 'thragmor' | 'morvessa' | 'shark' | 'alligator' | 'naga' | 'dino' | 'boar' | 'rat' | 'bear' | 'lioness' | 'hyena' | 'wolf2' | 'buffalo' | 'moose' | 'lizard' | 'tylosaurus' | 'godzilla' | 'ghidorah' | 'kong' | 'cloudmoose' | 'wyvern';
+/** How a tamed flyer carries its rider: the saddle bone with an offset, free height it needs, how far it hangs below the rider. */
+export interface Flight { bone: string; up: number; ahead: number; clear: number; sink: number; haste: number; mouth: string; wings: boolean }
 export interface Move { name: string; range: number; windup: number; total: number; cooldown: number; weight: number; clip?: string; speed?: number; track?: boolean; start?(f: Foe, a: Arena): void; hit(f: Foe, a: Arena): void; phase?: number }
-export interface FoeType { kind: FoeKind; label: string; boss: boolean; hp: number; power: number; xp: number; stones: number; scale: number; height: number; radius: number; walk: number; run: number; sight: number; leash: number; respawn: number; hover: number; moves: Move[]; /** Where it lives, for the bestiary. */ habitat: string; model?: string; /** Spring chains of models without clips. */ puppet?: string[]; /** Leaves the player alone until struck. */ passive?: boolean; /** 'wade' walks along the bed. */ swim?: 'fish' | 'both' | 'wade'; tame?: boolean }
+export interface FoeType { kind: FoeKind; label: string; boss: boolean; hp: number; power: number; xp: number; stones: number; scale: number; height: number; radius: number; walk: number; run: number; sight: number; leash: number; respawn: number; hover: number; moves: Move[]; /** Where it lives, for the bestiary. */ habitat: string; model?: string; /** Spring chains of models without clips. */ puppet?: string[]; /** Leaves the player alone until struck. */ passive?: boolean; /** 'wade' walks along the bed. */ swim?: 'fish' | 'both' | 'wade'; tame?: boolean; fly?: Flight }
 
 const up = new Vector3(0, 1, 0), to = new Vector3();
 
@@ -31,6 +33,7 @@ export class Foe {
   private acc = 0;
   private angry = 0;
   private wet = false;
+  private grip: { t: number; at: () => Vector3 } | null = null;
 
   constructor(readonly type: FoeType, readonly body: CharacterModel | Puppet, readonly home: Vector3) { this.hp = type.hp; this.position.copy(home); this.goal.copy(home); body.root.scale.setScalar(type.scale); this.yaw = Math.random() * 6.28; body.root.position.copy(home); body.teleport(); this.clip('idle'); }
 
@@ -55,6 +58,9 @@ export class Foe {
     return false;
   }
 
+  /** Seizes the body for a while; giants and bosses only slow down. */
+  seize(t: number, at: () => Vector3): boolean { if (!this.alive) return false; this.slow = Math.max(this.slow, t); if (this.type.boss || this.type.radius > 1.4) return false; this.grip = { t, at }; this.state = 'stagger'; this.move = null; this.clip('hit', 0.5, true); return true; }
+
   alert(a: Arena) { if (!this.fighting) { this.state = 'hunt'; this.rest = 0.6; } if (!this.taunted) { this.taunted = true; a.taunt(this); } }
 
   update(dt: number, a: Arena) {
@@ -62,6 +68,7 @@ export class Foe {
     if (this.state === 'dead') { this.clock += dt; const slow = this.giant ? 2.2 : 1; this.body.gone.value = clamp((this.clock / slow - 0.9) / 1.6); root.visible = d < sight && this.clock < 2.6 * slow; if (root.visible) this.body.update(dt, this.velocity); if (this.clock > this.type.respawn && d > 45) this.revive(); return; }
     root.visible = d < sight; if (!root.visible) return;
     this.acc += dt; if (d > 110 && this.acc < 0.08) return; dt = Math.min(this.acc, 0.1); this.acc = 0; this.angry -= dt; this.rest -= dt * (this.phase === 2 ? 1.5 : 1);
+    if (this.grip) { const g = this.grip; p.lerp(g.at(), 1 - Math.exp(-14 * dt)); root.position.copy(p); this.velocity.set(0, 0, 0); this.clock = 0; this.body.update(dt, this.velocity); if ((g.t -= dt) <= 0) this.grip = null; return; }
     const far = Math.hypot(p.x - this.home.x, p.z - this.home.z), high = pl.y - p.y, awake = a.alive && !this.homing && far < this.type.leash; if (this.homing) { if (far < 8) this.homing = false; this.hp = Math.min(this.type.hp, this.hp + dt * this.type.hp * 0.25); }
     if (!this.fighting && awake && d < this.type.sight && Math.abs(high) < (this.type.boss ? 26 : 9) && (!this.type.passive || this.angry > 0) && (this.type.swim !== 'fish' || a.depth(pl.x, pl.z) > 0.5)) this.alert(a);
     if (this.fighting && (!a.alive || (far > this.type.leash && this.state === 'hunt') || d > this.type.sight * 2.6 || (this.type.swim === 'fish' && a.depth(pl.x, pl.z) < 0.5) || (this.type.passive && this.angry < 0))) { this.state = 'roam'; this.homing = true; this.goal.copy(this.home); this.timer = 30; this.move = null; if (this.type.boss) { this.taunted = false; } }
@@ -75,7 +82,7 @@ export class Foe {
     }
     if (this.state === 'attack' && this.move) { const m = this.move; this.clock += dt * (this.slow > 0 ? 0.7 : 1); if (this.clock < m.windup || m.track) this.yaw = dampAngle(this.yaw, face, this.clock < m.windup ? 7 : 2, dt); if (!this.struck && this.clock >= m.windup) { this.struck = true; m.hit(this, a); } if (this.clock >= m.total) { this.state = 'hunt'; this.rest = m.cooldown * (0.7 + Math.random() * 0.6); this.move = null; } }
     this.travel(dt, want * pace, a, face); if (this.state === 'hunt' || this.state === 'roam') { const v = Math.hypot(this.velocity.x, this.velocity.z); if (this.wet && v > 0.2) this.clip('swim', 0.6 + v * 0.2); else if (v > 2.4) this.clip('run', 0.6 + v * 0.085 / this.type.scale); else if (v > 0.3) this.clip('walk', Math.max(0.6, v / 1.5 / this.type.scale)); else this.clip(this.state === 'hunt' ? 'combat' : 'idle'); }
-    root.position.set(p.x, p.y + this.type.hover * (1 + 0.12 * Math.sin(this.age * 1.4)), p.z); root.rotation.y = this.yaw; if (!('play' in this.body)) this.type.boss && a.animate(this, dt); this.body.update(dt, this.velocity);
+    root.position.set(p.x, p.y + this.type.hover * (1 + 0.12 * Math.sin(this.age * 1.4)), p.z); root.rotation.y = this.yaw; this.body.update(dt, this.velocity);
   }
 
   private travel(dt: number, want: number, a: Arena, face: number) {
@@ -89,5 +96,5 @@ export class Foe {
   /** Moves the body directly, for lunges and teleports. */
   warp(x: number, z: number, a: Arena) { if (!a.walkable(x, z, this)) return; this.position.set(x, a.level(this, x, z), z); this.root.position.copy(this.position); this.body.teleport(); }
 
-  private revive() { this.state = 'idle'; this.homing = false; this.hp = this.type.hp; this.phase = 1; this.taunted = false; this.slow = 0; this.position.copy(this.home); this.body.gone.value = 0; this.velocity.set(0, 0, 0); this.body.teleport(); this.clip('idle'); }
+  private revive() { this.state = 'idle'; this.grip = null; this.homing = false; this.hp = this.type.hp; this.phase = 1; this.taunted = false; this.slow = 0; this.position.copy(this.home); this.body.gone.value = 0; this.velocity.set(0, 0, 0); this.body.teleport(); this.clip('idle'); }
 }

@@ -13,7 +13,7 @@ tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(num_threa
 if part == 0: open(f'{HERE}/../../src/audio/lines.ts', 'w').write('/** Written by tools/audio/gen_voices.py. Subtitles for every voice line. */\nexport const LINES: Record<string, string> = ' + json.dumps({k: v[0] for k, v in D['lines'].items()}, indent=2, ensure_ascii=False) + ';\n')
 jobs = [(k, la, t) for k, v in D['lines'].items() for la, t in zip(('id', 'ja'), v)][part::parts]
 for k, la, text in jobs:
-    s = D['speakers'][k.split('_')[0]]; g = so.GenerationConfig(); g.sid = s['sid']; g.num_steps = 16; g.speed = s['speed']; g.extra = {'lang': la}; a = tts.generate(text, g); x = np.array(a.samples, np.float32)
+    s = D['speakers'][k.split('_')[0]]; g = so.GenerationConfig(); g.sid = s['sid']; g.num_steps = 16; g.speed = s['speed']; g.extra = {'lang': la}; a = tts.generate(text.replace('-', ' '), g); x = np.array(a.samples, np.float32)
     loud = np.where(np.abs(x) > .012)[0]; x = x[max(loud[0] - 900, 0):loud[-1] + 4000]; os.makedirs(f'{OUT}/{la}', exist_ok=True)
     with tempfile.NamedTemporaryFile(suffix='.wav') as w:
         sf.write(w.name, x, a.sample_rate); chain = ','.join(filter(None, [s.get('filter'), 'loudnorm=I=-17:TP=-1.5:LRA=9', 'aresample=44100']))
